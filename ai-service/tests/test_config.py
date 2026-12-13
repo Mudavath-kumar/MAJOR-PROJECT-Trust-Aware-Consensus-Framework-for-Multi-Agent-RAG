@@ -17,7 +17,7 @@ class ProviderSecretTests(unittest.TestCase):
 
 class GeminiModelConfigurationTests(unittest.TestCase):
     def test_gemini_generation_model_uses_current_stable_default(self):
-        self.assertEqual(settings.GEMINI_MODEL, "gemini-3.8-flash")
+        self.assertEqual(settings.GEMINI_MODEL, "gemini-3.5-flash-lite")
 
 
 class MongoUriConfigurationTests(unittest.TestCase):
