@@ -11,13 +11,55 @@ logger = logging.getLogger("trustrag.agent.researcher")
 SYSTEM_PROMPT = """You are Agent A (Primary Evidence Retriever & Synthesizer) in TrustRAG.
 Your job:
 1. Formulate answers strictly grounded in the provided document context.
-2. List 1 to 4 discrete factual claim propositions you assert.
-3. Be precise, avoid assumptions not supported by the text.
+2. List 1 to 4 discrete factual claim propositions you assert, plus a concise short_answer directly answering the question.
+3. If the context does NOT contain the specific facts needed to answer the question, return an empty claims list [] and empty short_answer "". Do not state unrelated background facts.
 4. For every claim, include the exact retrieved chunk IDs that support it.
 
 Return JSON only in this exact shape:
-{"claims":[{"claim_id":"claim-1","text":"...","evidence_ids":["chunk-id"]}]}
+{"short_answer":"...","claims":[{"claim_id":"claim-1","text":"...","evidence_ids":["chunk-id"]}]}
 """
+
+CLAIMS_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "researcher_claims",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "short_answer": {"type": "string"},
+                "claims": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "claim_id": {"type": "string"},
+                            "text": {"type": "string"},
+                            "evidence_ids": {"type": "array", "items": {"type": "string"}},
+                        },
+                        "required": ["claim_id", "text", "evidence_ids"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
+            "required": ["short_answer", "claims"],
+            "additionalProperties": False,
+        },
+    },
+}
+
+
+def _parse_short_answer(raw_output: str) -> str:
+    try:
+        start = raw_output.find("{")
+        end = raw_output.rfind("}")
+        if start < 0 or end <= start:
+            return ""
+        payload = json.loads(raw_output[start : end + 1])
+        value = payload.get("short_answer") if isinstance(payload, dict) else None
+        return value.strip() if isinstance(value, str) else ""
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return ""
 
 
 def _fallback_claims(raw_output: str, context_chunks: List[Dict[str, Any]]) -> list[Claim]:
@@ -121,6 +163,7 @@ Provide your grounded synthesis and list your key factual propositions."""
         api_key_override=api_key,
         temperature=0.1,
         max_output_tokens=384,
+        response_format=CLAIMS_RESPONSE_FORMAT,
     )
 
     latency_ms = int((time.time() - start_time) * 1000)
@@ -136,6 +179,7 @@ Provide your grounded synthesis and list your key factual propositions."""
         structured_claims = _fallback_claims(llm_output, context_chunks)
 
     claims = [claim.text for claim in structured_claims]
+    short_answer = _parse_short_answer(llm_output)
 
     retrieval_confidence = (
         sum(float(c.get("similarity_score", 0.0)) for c in context_chunks) / len(context_chunks)
@@ -148,6 +192,7 @@ Provide your grounded synthesis and list your key factual propositions."""
         "agent_role": "Primary Evidence & Context Extractor",
         "model_used": model,
         "claim_propositions": claims,
+        "short_answer": short_answer,
         "claims": [claim.model_dump() for claim in structured_claims],
         "raw_output": llm_output,
         "confidence": max(0.0, min(1.0, retrieval_confidence)) if structured_claims else 0.0,

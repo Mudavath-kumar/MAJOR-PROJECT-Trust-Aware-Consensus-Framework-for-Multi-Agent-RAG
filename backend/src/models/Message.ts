@@ -20,6 +20,8 @@ export interface IMessageRecord extends Document {
   confidence_score?: number;
   status: "processing" | "done" | "failed";
   evidence_sources?: any[];
+  source_scope?: string[];
+  source_document_ids?: string[];
   created_at: Date;
   updated_at: Date;
 }
@@ -37,6 +39,8 @@ const MessageSchema = new Schema<IMessageRecord>(
     confidence_score: { type: Number, min: 0, max: 100 },
     status: { type: String, enum: ["processing", "done", "failed"], default: "done" },
     evidence_sources: [EvidenceSourceSchema],
+    source_scope: [{ type: String, trim: true }],
+    source_document_ids: [{ type: String, trim: true }],
   },
   {
     timestamps: { createdAt: "created_at", updatedAt: "updated_at" },

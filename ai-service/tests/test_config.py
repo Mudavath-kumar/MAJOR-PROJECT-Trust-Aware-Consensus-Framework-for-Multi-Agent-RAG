@@ -1,6 +1,6 @@
 import unittest
 
-from app.core.config import clean_provider_secret, resolve_mongodb_uri
+from app.core.config import clean_provider_secret, resolve_mongodb_uri, settings
 
 
 class ProviderSecretTests(unittest.TestCase):
@@ -13,6 +13,11 @@ class ProviderSecretTests(unittest.TestCase):
     def test_real_provider_secret_is_preserved(self):
         value = "AIzaSy-realistic-test-value"
         self.assertEqual(clean_provider_secret(value), value)
+
+
+class GeminiModelConfigurationTests(unittest.TestCase):
+    def test_gemini_generation_model_uses_current_stable_default(self):
+        self.assertEqual(settings.GEMINI_MODEL, "gemini-3.8-flash")
 
 
 class MongoUriConfigurationTests(unittest.TestCase):
@@ -30,10 +35,11 @@ class MongoUriConfigurationTests(unittest.TestCase):
         configured_uri = (
             "mongodb+srv://db.example/trustrag?retryWrites=true&w=majority"
         )
-        self.assertEqual(
-            resolve_mongodb_uri(malformed_environment_uri, configured_uri, production=False),
-            configured_uri,
-        )
+        with self.assertWarnsRegex(RuntimeWarning, "Ignoring malformed process MONGODB_URI"):
+            self.assertEqual(
+                resolve_mongodb_uri(malformed_environment_uri, configured_uri, production=False),
+                configured_uri,
+            )
 
     def test_production_mode_rejects_malformed_environment_uri(self):
         malformed_environment_uri = (

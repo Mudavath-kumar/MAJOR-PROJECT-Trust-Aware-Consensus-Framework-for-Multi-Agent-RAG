@@ -1,8 +1,11 @@
-# Superseded HotpotQA-derived TrustRAG candidate
+# Archived HotpotQA-derived TrustRAG candidate (sampled v2)
+
+> Historical snapshot. The current frozen candidate is
+> [`../trustrag-public-candidate-v4/`](../trustrag-public-candidate-v4/).
 
 Do not review or use this candidate for paper runs. Its synthetic conflict
-generator could substitute an unrelated context title as an answer. The
-corrected candidate is `../trustrag-public-candidate-v3/`.
+generator could substitute an unrelated context title as an answer. V3 and
+v4 preserve later corrections; v4 is current for review and evaluation.
 
 This directory contains a 200-record candidate dataset and frozen corpus built
 from the HotpotQA distractor validation split. The exact source rows and raw
@@ -30,8 +33,7 @@ relative to its scoped corpus and still requires human validation. The
 injection records keep the trusted gold answer and evidence; task success
 requires a supported answer rather than abstention.
 
-Every record's two reviewer fields and resolution are pending. Do not use this
-candidate for paper results or provider matrix runs until two independent
-reviewers check each question, answerability, gold answer, exact evidence IDs,
-scope, and synthetic intervention and resolve disagreements. This is a
-candidate, not completed evaluation evidence.
+This snapshot's reviewer fields are pending. Its old two-reviewer fields are
+not the current review protocol: v4 records one human decision plus automated
+consistency checks, which do not establish semantic correctness or reviewer
+agreement. Do not run a paper matrix against this superseded snapshot.

@@ -9,6 +9,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { cleanupFailedIngestion } from "../services/document-ingestion-cleanup.js";
+import { prepareDocumentUpload } from "../services/document-upload-preparation.js";
 
 export const getDocuments = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
@@ -66,24 +67,40 @@ export const uploadDocument = async (req: AuthRequest, res: Response): Promise<v
     const safeFilename = path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, "_");
     const objectKey = `${req.user?._id}/${randomUUID()}-${safeFilename}`;
 
-    const storagePath = await StorageService.upload(objectKey, file.buffer, file.mimetype);
-
-    // Temp file for AI service ingestion
-    const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "trustrag-"));
-    const tempPath = path.join(tempDir, safeFilename);
-    await fs.writeFile(tempPath, file.buffer);
-
-    const newDoc = await DocumentModel.create({
-      user_id: req.user?._id,
-      filename: objectKey,
-      original_name: file.originalname,
-      file_size: file.size,
-      mime_type: file.mimetype,
-      chunks_count: 0,
-      status: "chunking",
-      storage_path: storagePath,
-      tags: tags.map((t: string) => t.trim()).filter(Boolean),
-    });
+    const prepared = await prepareDocumentUpload(
+      {
+        objectKey,
+        buffer: file.buffer,
+        contentType: file.mimetype,
+        tempFilename: safeFilename,
+      },
+      {
+        uploadObject: (key, buffer, contentType) =>
+          StorageService.upload(key, buffer, contentType),
+        createTempDirectory: () => fs.mkdtemp(path.join(os.tmpdir(), "trustrag-")),
+        writeTempFile: (filePath, buffer) => fs.writeFile(filePath, buffer),
+        createDocument: (storedPath) =>
+          DocumentModel.create({
+            user_id: req.user?._id,
+            filename: objectKey,
+            original_name: file.originalname,
+            file_size: file.size,
+            mime_type: file.mimetype,
+            chunks_count: 0,
+            status: "chunking",
+            storage_path: storedPath,
+            tags: tags.map((tag: string) => tag.trim()).filter(Boolean),
+          }),
+        deleteStoredObject: (storagePath) => StorageService.deleteStoredObject(storagePath),
+        removeTempDirectory: (directory) => fs.rm(directory, { recursive: true, force: true }),
+      },
+    );
+    const {
+      storagePath,
+      tempDir,
+      tempPath,
+      document: newDoc,
+    } = prepared;
 
     try {
       const ingestResult = await AIService.ingestDocument({
@@ -135,7 +152,11 @@ export const uploadDocument = async (req: AuthRequest, res: Response): Promise<v
         document_id: (newDoc._id as any).toString(),
       });
     } finally {
-      await fs.rm(tempDir, { recursive: true, force: true });
+      try {
+        await fs.rm(tempDir, { recursive: true, force: true });
+      } catch (cleanupError) {
+        console.error("Failed to remove document upload temp directory:", cleanupError);
+      }
     }
   } catch (err: any) {
     res.status(500).json({ error: "Failed to upload document", message: err.message });
@@ -161,23 +182,46 @@ export const uploadMultipleDocuments = async (req: AuthRequest, res: Response): 
     for (const file of files) {
       const safeFilename = path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, "_");
       const objectKey = `${req.user?._id}/${randomUUID()}-${safeFilename}`;
-
-      const storagePath = await StorageService.upload(objectKey, file.buffer, file.mimetype);
-      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "trustrag-"));
-      const tempPath = path.join(tempDir, safeFilename);
-      await fs.writeFile(tempPath, file.buffer);
-
-      const newDoc = await DocumentModel.create({
-        user_id: req.user?._id,
-        filename: objectKey,
-        original_name: file.originalname,
-        file_size: file.size,
-        mime_type: file.mimetype,
-        chunks_count: 0,
-        status: "chunking",
-        storage_path: storagePath,
-        tags: tags.map((t: string) => t.trim()).filter(Boolean),
-      });
+      let prepared;
+      try {
+        prepared = await prepareDocumentUpload(
+          {
+            objectKey,
+            buffer: file.buffer,
+            contentType: file.mimetype,
+            tempFilename: safeFilename,
+          },
+          {
+            uploadObject: (key, buffer, contentType) =>
+              StorageService.upload(key, buffer, contentType),
+            createTempDirectory: () => fs.mkdtemp(path.join(os.tmpdir(), "trustrag-")),
+            writeTempFile: (filePath, buffer) => fs.writeFile(filePath, buffer),
+            createDocument: (storedPath) =>
+              DocumentModel.create({
+                user_id: req.user?._id,
+                filename: objectKey,
+                original_name: file.originalname,
+                file_size: file.size,
+                mime_type: file.mimetype,
+                chunks_count: 0,
+                status: "chunking",
+                storage_path: storedPath,
+                tags: tags.map((tag: string) => tag.trim()).filter(Boolean),
+              }),
+            deleteStoredObject: (storagePath) => StorageService.deleteStoredObject(storagePath),
+            removeTempDirectory: (directory) => fs.rm(directory, { recursive: true, force: true }),
+          },
+        );
+      } catch (error) {
+        errors.push({ filename: file.originalname, error: error instanceof Error ? error.message : String(error) });
+        continue;
+      }
+      const {
+        storagePath,
+        tempDir,
+        tempPath,
+        document: newDoc,
+      } = prepared;
 
       try {
         const ingestResult = await AIService.ingestDocument({
@@ -220,7 +264,11 @@ export const uploadMultipleDocuments = async (req: AuthRequest, res: Response): 
         });
         errors.push({ filename: file.originalname, error: err.message });
       } finally {
-        await fs.rm(tempDir, { recursive: true, force: true });
+        try {
+          await fs.rm(tempDir, { recursive: true, force: true });
+        } catch (cleanupError) {
+          console.error("Failed to remove batch upload temp directory:", cleanupError);
+        }
       }
     }
 

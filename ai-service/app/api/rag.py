@@ -7,7 +7,7 @@ import tempfile
 import time
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, validator
+from pydantic import BaseModel, Field, field_validator
 
 from ..rag.chunker import (
     chunk_pdf_pages,
@@ -56,10 +56,11 @@ class QueryRequest(BaseModel):
     query: str
     conversation_id: str
     user_id: str
-    document_ids: Optional[List[str]] = None
+    document_ids: Optional[List[str]] = Field(default=None, max_length=50)
     settings: Optional[Dict[str, Any]] = None
 
-    @validator('query')
+    @field_validator("query")
+    @classmethod
     def query_must_be_valid(cls, v: str) -> str:
         v = v.strip()
         if not v:
@@ -68,7 +69,8 @@ class QueryRequest(BaseModel):
             raise ValueError('Query too long (max 2000 characters)')
         return v
 
-    @validator('user_id')
+    @field_validator("user_id")
+    @classmethod
     def user_id_must_be_valid(cls, v: str) -> str:
         v = v.strip()
         if not v:
@@ -77,19 +79,14 @@ class QueryRequest(BaseModel):
             raise ValueError('user_id too long')
         return v
 
-    @validator('conversation_id')
+    @field_validator("conversation_id")
+    @classmethod
     def conversation_id_must_be_valid(cls, v: str) -> str:
         v = v.strip()
         if not v:
             raise ValueError('conversation_id must not be empty')
         if len(v) > 128:
             raise ValueError('conversation_id too long')
-        return v
-
-    @validator('document_ids', each_item=False, always=True)
-    def limit_document_ids(cls, v: Optional[List[str]]) -> Optional[List[str]]:
-        if v is not None and len(v) > 50:
-            raise ValueError('Too many document IDs selected (max 50)')
         return v
 
 class IngestRequest(BaseModel):
@@ -348,7 +345,8 @@ async def query_pipeline(req: QueryRequest):
             critic=critic_res,
             trust_assessor=trust_res,
             retrieved_chunks=retrieved_chunks,
-            threshold=threshold
+            threshold=threshold,
+            query=req.query,
         )
 
         # One bounded external verification/re-consensus pass. External web
@@ -374,6 +372,7 @@ async def query_pipeline(req: QueryRequest):
                 trust_assessor=trust_res,
                 retrieved_chunks=retrieved_chunks,
                 threshold=threshold,
+                query=req.query,
             )
 
         # Prepare evidence sources
@@ -383,10 +382,9 @@ async def query_pipeline(req: QueryRequest):
             for source in researcher_res.get("sources_cited", [])
             if str(source.get("chunk_id", "")) in verified_evidence_ids
         ]
-        if not evidence_sources:
-            evidence_sources = researcher_res.get("sources_cited", [])
-        if not evidence_sources and retrieved_chunks:
-            evidence_sources = [
+        source_ids = {str(source.get("chunk_id", "")) for source in evidence_sources}
+        evidence_sources.extend(
+            [
                 {
                     "document_id": c.get("metadata", {}).get("document_id", ""),
                     "document_name": c.get("metadata", {}).get("document_name", "Document"),
@@ -395,8 +393,11 @@ async def query_pipeline(req: QueryRequest):
                     "similarity_score": c.get("similarity_score", 0.0),
                     "page_number": c.get("metadata", {}).get("page"),
                 }
-                for c in retrieved_chunks[:5]
+                for c in retrieved_chunks
+                if str(c.get("chunk_id", "")) in verified_evidence_ids
+                and str(c.get("chunk_id", "")) not in source_ids
             ]
+        )
         eval_matrix = consensus.get("evaluation_matrix", {})
 
         return {

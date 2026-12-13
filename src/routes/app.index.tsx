@@ -10,7 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { ApiClient } from "@/lib/api-client";
+import { ApiClient, type AnalyticsResponse, type HealthResponse } from "@/lib/api-client";
 import { useKnowledgeStore } from "@/lib/doc-store";
 import { Meter, MonoLabel, PageHeader, Panel } from "@/components/app/Primitives";
 
@@ -95,8 +95,8 @@ function Stat({
 
 function Dashboard() {
   const { docs, loading: documentsLoading } = useKnowledgeStore();
-  const [analytics, setAnalytics] = useState<any>(null);
-  const [health, setHealth] = useState<any>(null);
+  const [analytics, setAnalytics] = useState<AnalyticsResponse | null>(null);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

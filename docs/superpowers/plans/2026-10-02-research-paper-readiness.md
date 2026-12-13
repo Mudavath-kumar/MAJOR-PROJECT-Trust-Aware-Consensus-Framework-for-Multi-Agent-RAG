@@ -1,5 +1,11 @@
 # Research Paper Readiness Implementation Plan
 
+> **Historical plan; do not execute as written.** It predates the current
+> six-variant matrix, v4 dataset, one-human-plus-automated review workflow,
+> Groq/Qwen benchmark configuration, and local MiniLM experiment embeddings.
+> Use `experiments/README.md` for current benchmark instructions. The plan's
+> old two-reviewer requirements and `trustrag-v1.jsonl` workflow are superseded.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Convert the current TrustRAG product prototype into a reproducible, evidence-gated RAG research system with validated metrics, baselines, ablations, calibration, security evaluation, and paper-ready documentation.
@@ -259,7 +265,11 @@ Implement metrics without provider calls. Every metric must accept explicit labe
 
 - [ ] **Step 4: Add immutable experiment configurations**
 
-Define the baseline settings exactly: same corpus, same Gemini embedding model, same generator model, `top_k=5`, chunk size `400`, overlap `80`, temperature `0.1`, and seed `42`. The full TrustRAG configuration enables typed verification, calibrated thresholding, and conditional external verification.
+Historical setting only: this plan assumed Gemini embeddings. Current paper
+configs use the same frozen local MiniLM embedding model across variants and
+a fixed decision threshold; no calibration fit is performed by the current
+runner. Do not claim a calibrated threshold from the unused
+`threshold_calibration_split` config field.
 
 - [ ] **Step 5: Implement the runner and manifest**
 
@@ -269,7 +279,10 @@ The runner must record Git commit SHA, Python version, configuration hash, datas
 
 ```powershell
 python -m pytest experiments/tests -q
-git add experiments
+git status --short
+# Stage only reviewed, explicitly named files for the task. Do not stage the
+# entire experiments tree; it may contain raw predictions, run artifacts, or
+# unrelated untracked work.
 git commit -m "feat: add reproducible TrustRAG evaluation harness"
 ```
 

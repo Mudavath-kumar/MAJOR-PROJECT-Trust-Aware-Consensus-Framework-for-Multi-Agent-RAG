@@ -17,8 +17,15 @@ import {
   XCircle,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
-import { ApiClient } from "@/lib/api-client";
+import {
+  ApiClient,
+  type AuditEvaluationMatrix,
+  type AuditTrailRecord,
+  type AuditTrailSummary,
+  type DecisionStatus,
+} from "@/lib/api-client";
 import { MonoLabel, PageHeader, Panel } from "@/components/app/Primitives";
+import { BENCHMARK_METADATA, BENCHMARK_RESULTS } from "@/lib/benchmark-results";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/app/evaluations")({
@@ -38,41 +45,9 @@ export const Route = createFileRoute("/app/evaluations")({
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
-interface EvaluationMatrix {
-  faithfulness?: number | null;
-  context_precision?: number | null;
-  answer_relevance?: number | null;
-  hallucination_risk?: "low" | "medium" | "high";
-  composite_confidence?: number | null;
-  consensus_alignment?: number | null;
-}
-
-type DecisionStatus = "answer" | "partial" | "abstain";
-
-interface AuditRecord {
-  id: string;
-  conversation_id: string;
-  query: string;
-  answer: string;
-  confidence_score: number;
-  consensus_status: string;
-  consensus_score: number;
-  decision_status?: DecisionStatus;
-  decision_score?: number;
-  abstention_reason?: string | null;
-  score_components?: Record<string, number>;
-  evaluation_matrix: EvaluationMatrix;
-  sources_count: number;
-  created_at: string;
-}
-
-interface AuditSummary {
-  total_evaluations: number;
-  avg_faithfulness: number;
-  avg_context_precision: number;
-  avg_answer_relevance: number | null;
-  hallucination_free_rate: number;
-}
+type EvaluationMatrix = AuditEvaluationMatrix;
+type AuditRecord = AuditTrailRecord;
+type AuditSummary = AuditTrailSummary;
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -360,8 +335,8 @@ function EvaluationsPage() {
       const data = await ApiClient.getAuditTrail();
       setRecords(data.records ?? []);
       setSummary(data.summary ?? null);
-    } catch (err: any) {
-      setError(err.message || "Failed to load audit trail");
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "Failed to load audit trail");
     } finally {
       setLoading(false);
     }
@@ -651,6 +626,82 @@ function EvaluationsPage() {
           </div>
         </Panel>
       )}
+
+      {/* Paper Benchmark Results (Exploratory N=40) */}
+      <Panel className="animate-rise mt-6 overflow-hidden">
+        <div className="flex flex-wrap items-start justify-between gap-3 p-5 pb-3">
+          <div>
+            <MonoLabel>IEEE Paper Benchmark Results (Exploratory N={BENCHMARK_METADATA.sampleCount})</MonoLabel>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {BENCHMARK_METADATA.model} · {BENCHMARK_METADATA.embeddingModel} · seed {BENCHMARK_METADATA.seed} ·{" "}
+              {BENCHMARK_METADATA.note}
+            </p>
+          </div>
+          <span className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] text-amber-400">
+            Exploratory (paper_eligible: false)
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[920px] text-left text-xs">
+            <thead>
+              <tr className="border-y border-border text-muted-foreground">
+                {[
+                  "Variant",
+                  "EM",
+                  "Token F1",
+                  "Contains",
+                  "Cite P",
+                  "Inj. Task ↑",
+                  "UAR ↓",
+                  "Brier ↓",
+                  "ECE ↓",
+                  "Mean (ms)",
+                  "p50 (ms)",
+                  "LLM Calls/q",
+                ].map((h) => (
+                  <th
+                    key={h}
+                    className="px-3 py-2.5 font-mono text-[9px] font-normal uppercase tracking-[0.12em]"
+                  >
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50">
+              {BENCHMARK_RESULTS.map((row) => (
+                <tr
+                  key={row.id}
+                  className={cn(
+                    "transition-colors hover:bg-muted/30",
+                    row.isFullTrustRag && "bg-emerald-500/5 font-medium",
+                  )}
+                >
+                  <td className="px-3 py-2.5 font-medium text-foreground">
+                    {row.name}
+                    {row.isFullTrustRag && (
+                      <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] text-emerald-400">
+                        Best Calibrated
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.exactMatch.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.tokenF1.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.contains.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.citationPrecision.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.injectionTaskSuccess.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.uar.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.brier.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.ece.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.latencyMeanMs.toLocaleString()}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.latencyP50Ms.toLocaleString()}</td>
+                  <td className="px-3 py-2.5 font-mono tabular-nums">{row.llmCallsPerQuery.toFixed(3)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
     </>
   );
 }

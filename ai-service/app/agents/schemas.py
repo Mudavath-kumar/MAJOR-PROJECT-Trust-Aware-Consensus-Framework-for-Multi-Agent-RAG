@@ -86,48 +86,47 @@ def validate_verification_ids(
     verifications: Sequence[ClaimVerification],
     allowed_evidence_ids: set[str] | None = None,
 ) -> None:
-    """Leniently validate verification IDs using fuzzy matching.
+    """Validate claim and evidence references, allowing only unique ID suffixes.
 
-    The LLM often returns short chunk IDs (e.g. ``chunk_0``) while the vector
-    store uses compound IDs (e.g. ``docXYZ_chunk_0``).  Raising an exception
-    here would wipe out all verifications and produce an empty answer even when
-    the evidence is present.  Instead we silently remap or ignore mismatches.
+    Some models omit the document prefix from a chunk ID. A suffix is safe to
+    canonicalize only when it identifies exactly one retrieved chunk. Unknown,
+    ambiguous, or unsupported references fail closed instead of being dropped
+    or replaced with an arbitrary citation.
     """
-    import re as _re
-
-    def _norm(s: str) -> str:
-        return _re.sub(r"[^a-z0-9]", "", s.lower())
+    claim_ids = {claim.claim_id for claim in claims}
+    for verification in verifications:
+        if verification.claim_id not in claim_ids:
+            raise ValueError(f"Unknown claim ID: {verification.claim_id}")
 
     if allowed_evidence_ids is None:
+        if any(item.label == "supported" and not item.evidence_ids for item in verifications):
+            raise ValueError("Supported verifications require evidence IDs")
         return
 
-    # Build a normalised → original mapping for fuzzy lookup
-    norm_allowed = {_norm(eid): eid for eid in allowed_evidence_ids}
+    def normalize(value: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", value.lower())
 
     for verification in verifications:
-        remapped: list[str] = []
-        for eid in list(verification.evidence_ids):
-            if eid in allowed_evidence_ids:
-                remapped.append(eid)
+        canonical_ids: list[str] = []
+        for evidence_id in verification.evidence_ids:
+            if evidence_id in allowed_evidence_ids:
+                canonical_ids.append(evidence_id)
                 continue
-            norm_eid = _norm(eid)
-            # Accept if the normalised short ID is a suffix of a known full ID
-            matched = next(
-                (orig for n, orig in norm_allowed.items() if norm_eid and (n == norm_eid or n.endswith(norm_eid))),
-                None,
-            )
-            if matched:
-                remapped.append(matched)
-            # else: drop the unknown ID silently — do NOT raise
-        # Patch evidence_ids in-place so the caller sees corrected IDs
-        verification.evidence_ids = remapped
+            normalized = normalize(evidence_id)
+            matches = [
+                allowed_id
+                for allowed_id in allowed_evidence_ids
+                if normalized and normalize(allowed_id).endswith(normalized)
+            ]
+            if len(matches) != 1:
+                raise ValueError(f"Unknown or ambiguous evidence ID: {evidence_id}")
+            canonical_ids.append(matches[0])
 
-        # For supported verifications with no resolvable evidence, downgrade to
-        # insufficient rather than raising — the consensus engine handles this.
+        verification.evidence_ids = list(dict.fromkeys(canonical_ids))
         if verification.label == "supported" and not verification.evidence_ids:
-            # Try to assign any available evidence as a best-effort citation
-            if allowed_evidence_ids:
-                verification.evidence_ids = [next(iter(sorted(allowed_evidence_ids)))]
+            raise ValueError(
+                f"Supported verifications require evidence IDs: {verification.claim_id}"
+            )
 
 
 def _decode_json_object(raw_output: str) -> dict[str, Any]:

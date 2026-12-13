@@ -26,6 +26,51 @@ PAPER_COUNTS = {
 ContextProvider = Callable[[dict[str, Any], VariantProfile], list[dict[str, Any]]]
 
 
+def _estimate_attempts_cost_usd(
+    attempts: list[dict[str, Any]],
+    pricing: dict[str, Any] | None,
+) -> float | None:
+    if not isinstance(pricing, dict) or not attempts:
+        return None
+    prompt_rate = pricing.get("prompt_per_1m_usd")
+    completion_rate = pricing.get("completion_per_1m_usd")
+    if not isinstance(prompt_rate, (int, float)) or not isinstance(completion_rate, (int, float)):
+        return None
+    succeeded = [attempt for attempt in attempts if attempt.get("succeeded") is True]
+    if not succeeded:
+        return 0.0
+    total = 0.0
+    for attempt in succeeded:
+        prompt_tokens = attempt.get("prompt_tokens")
+        completion_tokens = attempt.get("completion_tokens")
+        if not isinstance(prompt_tokens, int) or not isinstance(completion_tokens, int):
+            return None
+        total += (prompt_tokens / 1_000_000.0) * float(prompt_rate)
+        total += (completion_tokens / 1_000_000.0) * float(completion_rate)
+    return round(total, 8)
+
+
+def _provider_model_identity_mismatches(
+    attempts: list[dict[str, Any]], expected_provider: str, expected_model: str
+) -> list[dict[str, str]]:
+    expected_provider = expected_provider.strip()
+    expected_model = expected_model.strip()
+    mismatches = []
+    for attempt in attempts:
+        if attempt.get("succeeded") is not True:
+            continue
+        provider = str(attempt.get("provider", "")).strip()
+        model = str(attempt.get("model", "")).strip()
+        if provider != expected_provider or model != expected_model:
+            mismatches.append(
+                {
+                    "provider": provider or "unknown",
+                    "model": model or "unknown",
+                }
+            )
+    return mismatches
+
+
 def _cosine(left: list[float], right: list[float]) -> float:
     if not left or len(left) != len(right):
         return 0.0
@@ -123,16 +168,39 @@ def _augment_manifest(
         if attempt.get("succeeded") is True:
             key = f"{provider}/{model}"
             successful_provider_models[key] = successful_provider_models.get(key, 0) + 1
+    token_totals = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+    attempts_without_usage = 0
+    for attempt in attempts:
+        if isinstance(attempt.get("total_tokens"), int):
+            for name in token_totals:
+                value = attempt.get(name)
+                token_totals[name] += value if isinstance(value, int) else 0
+        else:
+            attempts_without_usage += 1
+    expected_provider = str(payload.get("generation_provider", "")).strip()
+    expected_model = str(payload.get("model", "")).strip()
+    identity_mismatches = _provider_model_identity_mismatches(
+        attempts, expected_provider, expected_model
+    )
+    provider_model_identity_verified = bool(expected_provider and expected_model) and any(
+        attempt.get("succeeded") is True for attempt in attempts
+    ) and not identity_mismatches
     payload.update(
         {
             "run_mode": "paper" if paper_mode else ("exploratory" if raw_outputs_retained else "smoke"),
-            "paper_eligible": paper_mode,
+            "paper_eligible": paper_mode and provider_model_identity_verified,
+            "provider_model_identity_verified": provider_model_identity_verified,
+            "provider_model_identity_mismatches": identity_mismatches,
             "raw_outputs_retained": raw_outputs_retained,
             "corpus_manifest_sha256": hashlib.sha256(manifest_path.read_bytes()).hexdigest(),
             "llm_provider_attempts": dict(sorted(provider_attempts.items())),
             "llm_model_attempts": dict(sorted(model_attempts.items())),
             "llm_successful_provider_models": dict(sorted(successful_provider_models.items())),
             "llm_failed_attempts": sum(attempt.get("succeeded") is False for attempt in attempts),
+            "llm_prompt_tokens": token_totals["prompt_tokens"],
+            "llm_completion_tokens": token_totals["completion_tokens"],
+            "llm_total_tokens": token_totals["total_tokens"],
+            "llm_attempts_without_token_usage": attempts_without_usage,
         }
     )
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -166,6 +234,9 @@ def run_benchmark(
     )
     if paper_mode and backend is not None:
         raise ValueError("paper mode requires the configured ServiceBackend, not an injected backend")
+    expected_provider = str(config.get("generation_provider", "")).strip()
+    if paper_mode and not expected_provider:
+        raise ValueError("paper-mode config must specify generation_provider")
     profile = VariantProfile.from_config(config)
     service_path = str(Path(__file__).resolve().parents[1] / "ai-service")
     if service_path not in sys.path:
@@ -222,7 +293,22 @@ def run_benchmark(
                         prediction.pop("agent_outputs", None)
                     prediction["llm_calls"] = len(telemetry.attempts)
                     prediction["llm_attempts"] = [dict(attempt) for attempt in telemetry.attempts]
+                    prediction["estimated_cost_usd"] = _estimate_attempts_cost_usd(
+                        telemetry.attempts, config.get("pricing")
+                    )
                     prediction["latency_ms"] = max(0, round((perf_counter() - started) * 1000))
+                    identity_mismatches = _provider_model_identity_mismatches(
+                        telemetry.attempts, expected_provider, profile.model
+                    )
+                    if paper_mode and identity_mismatches:
+                        used_models = ", ".join(
+                            f"{attempt['provider']}/{attempt['model']}"
+                            for attempt in identity_mismatches
+                        )
+                        raise RuntimeError(
+                            f"paper query {record['id']} used successful provider/model "
+                            f"outside the configured {expected_provider}/{profile.model}: {used_models}"
+                        )
                     if paper_mode and prediction["status"] != "abstain" and not any(
                         attempt.get("succeeded") is True for attempt in telemetry.attempts
                     ):
@@ -259,11 +345,17 @@ def run_benchmark(
             paper_mode=paper_mode,
             raw_outputs_retained=retain_raw_outputs,
         )
+        final_manifest = json.loads((output_path / "run-manifest.json").read_text(encoding="utf-8"))
+        if paper_mode and not final_manifest.get("provider_model_identity_verified"):
+            raise RuntimeError(
+                "paper benchmark could not verify successful calls against the configured provider/model"
+            )
         return output_path
     except Exception as exc:
         error_manifest = {
-            "run_mode": "paper" if paper_mode else "smoke",
+            "run_mode": "paper" if paper_mode else ("exploratory" if retain_raw_outputs else "smoke"),
             "paper_eligible": False,
+            "raw_outputs_retained": retain_raw_outputs,
             "status": "error",
             "error_type": type(exc).__name__,
             "error_message": str(exc),

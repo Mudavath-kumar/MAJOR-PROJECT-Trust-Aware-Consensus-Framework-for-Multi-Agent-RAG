@@ -9,10 +9,11 @@ logger = logging.getLogger("trustrag.agent.fact_checker")
 
 SYSTEM_PROMPT = """You are Agent B (Independent Fact-Checker & Verifier) in TrustRAG.
 Your job:
-1. Examine each claim provided by Agent A against the supplied document evidence.
+1. Examine each claim provided by Agent A against ALL supplied document passages.
 2. Label every claim as supported, contradicted, or insufficient.
-3. Cite only the chunk IDs that actually support or contradict the claim.
-4. Do not use general model knowledge as evidence. External search results are a
+3. If any passage contradicts the claim (conflicting dates, numbers, names, or outcomes), label it contradicted even if another passage supports it.
+4. Cite only the chunk IDs that actually support or contradict the claim.
+5. Do not use general model knowledge as evidence. External search results are a
    separately labelled cross-check and never replace selected-document evidence.
 
 CRITICAL: You must return valid raw JSON only. Do not output reasoning, explanation, or conversational text.
@@ -22,10 +23,53 @@ Exact JSON shape:
 {"verifications":[{"claim_id":"claim-1","label":"supported","evidence_ids":["chunk-id"],"confidence":0.9}]}
 """
 
-async def _verify_externally(query: str, tavily_key: str) -> List[Dict[str, str]]:
-    if not tavily_key:
-        return []
+VERIFICATIONS_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "claim_verifications",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "verifications": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "claim_id": {"type": "string"},
+                            "label": {
+                                "type": "string",
+                                "enum": ["supported", "contradicted", "insufficient"],
+                            },
+                            "evidence_ids": {"type": "array", "items": {"type": "string"}},
+                            "confidence": {"type": "number"},
+                        },
+                        "required": ["claim_id", "label", "evidence_ids", "confidence"],
+                        "additionalProperties": False,
+                    },
+                }
+            },
+            "required": ["verifications"],
+            "additionalProperties": False,
+        },
+    },
+}
 
+async def _verify_externally(
+    query: str, tavily_key: str
+) -> tuple[List[Dict[str, str]], Dict[str, Any]]:
+    telemetry = {
+        "requested": bool(tavily_key),
+        "attempted": False,
+        "succeeded": False,
+        "result_count": 0,
+        "latency_ms": 0,
+    }
+    if not tavily_key:
+        return [], telemetry
+
+    telemetry["attempted"] = True
+    started = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             response = await client.post(
@@ -39,7 +83,7 @@ async def _verify_externally(query: str, tavily_key: str) -> List[Dict[str, str]
             )
             response.raise_for_status()
             payload = response.json()
-            return [
+            sources = [
                 {
                     "title": item.get("title", ""),
                     "url": item.get("url", ""),
@@ -48,9 +92,14 @@ async def _verify_externally(query: str, tavily_key: str) -> List[Dict[str, str]
                 for item in payload.get("results", [])
                 if item.get("url")
             ]
+            telemetry["succeeded"] = True
+            telemetry["result_count"] = len(sources)
+            return sources, telemetry
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning("External verification unavailable: %s", exc)
-        return []
+        return [], telemetry
+    finally:
+        telemetry["latency_ms"] = max(0, round((time.perf_counter() - started) * 1000))
 
 async def run_fact_checker(
     query: str,
@@ -64,7 +113,7 @@ async def run_fact_checker(
 
     claims = researcher_output.get("claim_propositions", [])
     raw_text = researcher_output.get("raw_output", "")
-    external_sources = await _verify_externally(query, tavily_key)
+    external_sources, external_search = await _verify_externally(query, tavily_key)
     external_context = "\n".join(
         f"- {source['title']} ({source['url']}): {source['content']}"
         for source in external_sources
@@ -92,6 +141,7 @@ Verify every claim using its claim ID and the retrieved evidence references prov
         api_key_override=api_key,
         temperature=0.1,
         max_output_tokens=1024,
+        response_format=VERIFICATIONS_RESPONSE_FORMAT,
     )
 
     latency_ms = int((time.time() - start_time) * 1000)
@@ -109,21 +159,23 @@ Verify every claim using its claim ID and the retrieved evidence references prov
         validate_verification_ids(known_claims, verifications, retrieved_evidence_ids)
     except (TypeError, ValueError) as exc:
         parse_error = str(exc)
-        logger.warning("Fact-checker parsing failed (%s); checking researcher claims fallback", exc)
+        verifications = []
+        logger.warning("Fact-checker parsing failed (%s); leaving claims insufficient", exc)
 
-    # Resilient fallback: if LLM returned reasoning prose instead of clean JSON,
-    # recover grounded claims directly from Agent A to prevent false abstention.
-    if not verifications and known_claims and context_chunks:
-        logger.info("Recovering %d grounded claims from Agent A", len(known_claims))
-        verifications = [
+    # A malformed or incomplete verifier response is not evidence. Keep every
+    # omitted claim explicitly insufficient and never invent a citation.
+    verification_by_claim = {item.claim_id: item for item in verifications}
+    for claim in known_claims:
+        verification_by_claim.setdefault(
+            claim.claim_id,
             ClaimVerification(
-                claim_id=c.claim_id,
-                label="supported" if c.evidence_ids else "supported",
-                evidence_ids=c.evidence_ids or [str(context_chunks[0].get("chunk_id", ""))],
-                confidence=0.88,
-            )
-            for c in known_claims
-        ]
+                claim_id=claim.claim_id,
+                label="insufficient",
+                evidence_ids=[],
+                confidence=0.0,
+            ),
+        )
+    verifications = list(verification_by_claim.values())
 
     verification_confidence = (
         sum(item.confidence for item in verifications) / len(verifications)
@@ -141,6 +193,7 @@ Verify every claim using its claim ID and the retrieved evidence references prov
         "confidence": verification_confidence,
         "parse_error": parse_error or None,
         "latency_ms": latency_ms,
+        "external_search": external_search,
         "sources_cited": researcher_output.get("sources_cited", []) + [
             {"source_type": "tavily", **source} for source in external_sources
         ]

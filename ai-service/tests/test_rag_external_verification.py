@@ -1,6 +1,8 @@
 import asyncio
+import httpx
 
 from app.api import rag
+from app.agents import fact_checker as fact_checker_agent
 
 
 def _install_query_pipeline(monkeypatch, *, retrieval_quality, consensus_statuses):
@@ -127,3 +129,44 @@ def test_production_uses_at_most_one_bounded_retry_with_external_verification(mo
     assert calls["critic"] == 1
     assert calls["consensus"] == 2
     assert result["decision_status"] == "partial"
+
+
+def test_external_search_reports_attempt_success_and_result_count(monkeypatch):
+    response = httpx.Response(
+        200,
+        request=httpx.Request("POST", "https://api.tavily.com/search"),
+        json={"results": [{"title": "Source", "url": "https://example.com", "content": "Text"}]},
+    )
+    requests = []
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, *, json):
+            requests.append((url, json))
+            return response
+
+    monkeypatch.setattr(fact_checker_agent.httpx, "AsyncClient", Client)
+
+    sources, telemetry = asyncio.run(
+        fact_checker_agent._verify_externally("What happened?", "test-tavily-key")
+    )
+
+    assert sources == [{"title": "Source", "url": "https://example.com", "content": "Text"}]
+    assert telemetry["requested"] is True
+    assert telemetry["attempted"] is True
+    assert telemetry["succeeded"] is True
+    assert telemetry["result_count"] == 1
+    assert requests == [("https://api.tavily.com/search", {
+        "api_key": "test-tavily-key",
+        "query": "What happened?",
+        "max_results": 3,
+        "include_answer": False,
+    })]

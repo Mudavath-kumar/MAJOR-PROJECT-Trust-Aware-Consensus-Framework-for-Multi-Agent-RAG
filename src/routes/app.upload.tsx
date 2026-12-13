@@ -12,7 +12,8 @@ import {
 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { ingestFile, removeDoc, useKnowledgeStore } from "@/lib/doc-store";
-import { Meter, MonoLabel, PageHeader, Panel } from "@/components/app/Primitives";
+import { describeUnindexedDocument, describeUploadFailure } from "@/lib/upload-status";
+import { MonoLabel, PageHeader, Panel } from "@/components/app/Primitives";
 
 export const Route = createFileRoute("/app/upload")({
   head: () => ({
@@ -21,12 +22,12 @@ export const Route = createFileRoute("/app/upload")({
       {
         name: "description",
         content:
-          "Drag and drop PDF, DOCX, TXT or Markdown files, watch chunking and embedding, then chat with them instantly.",
+          "Upload PDF, DOCX, TXT, Markdown, CSV or JSON files, then chat with their indexed content.",
       },
       { property: "og:title", content: "Upload documents to TrustRAG" },
       {
         property: "og:description",
-        content: "Chunking, embedding and metadata status for every upload.",
+        content: "Upload and indexing status for every document.",
       },
     ],
   }),
@@ -37,17 +38,15 @@ type Job = {
   id: string;
   name: string;
   size: string;
-  progress: number | null;
-  phase: "uploading" | "chunking" | "embedding" | "done" | "failed";
+  phase: "processing" | "done" | "failed";
   chunks: number;
+  error?: string;
 };
 
 const PHASE_LABEL: Record<Job["phase"], string> = {
-  uploading: "Uploading",
-  chunking: "Chunking",
-  embedding: "Embedding",
+  processing: "Uploading and indexing",
   done: "Indexed",
-  failed: "Indexing failed",
+  failed: "Not ready for chat",
 };
 
 function UploadPage() {
@@ -66,8 +65,7 @@ function UploadPage() {
             id,
             name: file.name,
             size: `${(file.size / 1024 / 1024).toFixed(2)} MB`,
-            progress: null,
-            phase: "uploading",
+            phase: "processing",
             chunks: 0,
           },
           ...j,
@@ -82,9 +80,11 @@ function UploadPage() {
                 j.id === id
                   ? {
                       ...j,
-                      progress: 100,
                       chunks: doc.chunkCount,
                       phase: doc.parsed ? "done" : "failed",
+                      error: doc.parsed
+                        ? undefined
+                        : describeUnindexedDocument(doc.status, doc.chunkCount),
                     }
                   : j,
               ),
@@ -92,7 +92,14 @@ function UploadPage() {
           } catch (error) {
             setJobs((prev) =>
               prev.map((j) =>
-                j.id === id ? { ...j, progress: 100, phase: "failed", chunks: 0 } : j,
+                j.id === id
+                  ? {
+                      ...j,
+                      phase: "failed",
+                      chunks: 0,
+                      error: describeUploadFailure(error),
+                    }
+                  : j,
               ),
             );
             console.error("Document upload failed", error);
@@ -161,7 +168,7 @@ function UploadPage() {
           </div>
           <p className="mt-4 text-sm font-semibold">Drop files here, or click to browse</p>
           <p className="mt-1.5 text-xs text-muted-foreground">
-            PDF · DOCX · TXT · MD · CSV · JSON — processed by the backend AI pipeline
+            PDF · DOCX · TXT · MD · CSV · JSON — uploaded and indexed by the backend
           </p>
           <div className="mt-4 flex flex-wrap justify-center gap-2">
             {["PDF", "DOCX", "Markdown", "TXT", "JSON", "CSV"].map((fmt) => (
@@ -237,8 +244,15 @@ function UploadPage() {
                     <Loader2 size={16} className="shrink-0 animate-spin text-accent" />
                   )}
                   <span className="min-w-0 flex-1 truncate text-sm font-medium">{j.name}</span>
-                  <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground">
-                    {PHASE_LABEL[j.phase]} · {j.chunks} chunks · {j.size}
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="font-mono text-[10px] uppercase tracking-[0.15em] text-muted-foreground"
+                  >
+                    {PHASE_LABEL[j.phase]}
+                    {j.phase === "done" && ` · ${j.chunks} chunks`}
+                    {j.phase === "failed" && j.chunks > 0 && ` · ${j.chunks} chunks stored`}
+                    {` · ${j.size}`}
                   </span>
                   <button
                     aria-label="Remove"
@@ -248,7 +262,11 @@ function UploadPage() {
                     <X size={14} />
                   </button>
                 </div>
-                {j.progress !== null && <Meter value={j.progress} className="mt-2" />}
+                {j.error && (
+                  <p role="alert" className="mt-2 pl-7 text-xs text-amber-600 dark:text-amber-400">
+                    {j.error}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

@@ -8,17 +8,37 @@ logger = logging.getLogger("trustrag.agent.critic")
 
 SYSTEM_PROMPT = """You are Agent C (Hallucination & Inconsistency Auditor) in TrustRAG.
 Your role:
-1. Independently compare each researcher claim with the retrieved document passages.
+1. Independently compare each researcher claim against ALL retrieved document passages.
    Do not rely on another agent's verification or confidence.
-2. Actively detect ungrounded assertions, hallucinations, and logic leaps.
-3. Provide a structured hallucination risk assessment: low, medium, or high.
-4. List the claim IDs that are unsupported.
+2. Actively detect ungrounded assertions, cross-passage contradictions, logic leaps,
+   and claims that fail to answer the User Query.
+3. Provide a structured hallucination risk assessment: low, medium, or high (use high
+   if any claim contradicts another passage or misses the query).
+4. List the claim IDs that are unsupported, contradicted, or off-topic.
 5. Never infer verification from confidence wording.
 
 CRITICAL: Return valid raw JSON only. Do not output thoughts or explanation.
 Return JSON in this exact shape:
 {"risk":"low","unsupported_claim_ids":[],"confidence":0.9}
 """
+
+CRITIC_RESPONSE_FORMAT = {
+    "type": "json_schema",
+    "json_schema": {
+        "name": "critic_assessment",
+        "strict": True,
+        "schema": {
+            "type": "object",
+            "properties": {
+                "risk": {"type": "string", "enum": ["low", "medium", "high"]},
+                "unsupported_claim_ids": {"type": "array", "items": {"type": "string"}},
+                "confidence": {"type": "number"},
+            },
+            "required": ["risk", "unsupported_claim_ids", "confidence"],
+            "additionalProperties": False,
+        },
+    },
+}
 
 async def run_critic(
     query: str,
@@ -49,6 +69,7 @@ Compare the claims against the passages above. Return unsupported claim IDs and 
         api_key_override=api_key,
         temperature=0.0,
         max_output_tokens=512,
+        response_format=CRITIC_RESPONSE_FORMAT,
     )
 
     latency_ms = int((time.time() - start_time) * 1000)

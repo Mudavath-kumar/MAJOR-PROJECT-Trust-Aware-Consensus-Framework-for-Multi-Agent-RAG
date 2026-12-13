@@ -93,12 +93,27 @@ class Settings:
     PORT: int = int(os.getenv("PORT", "8000"))
     HOST: str = os.getenv("HOST", "0.0.0.0")
     LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "auto").strip().lower()
+    LLM_STRICT_PROVIDER: bool = os.getenv("LLM_STRICT_PROVIDER", "false").lower() in {
+        "1", "true", "yes", "on"
+    }
+    LLM_GROQ_JSON_OBJECT_MODE: bool = os.getenv(
+        "LLM_GROQ_JSON_OBJECT_MODE", "false"
+    ).lower() in {"1", "true", "yes", "on"}
+    GROQ_TIMEOUT_SECONDS: float = float(os.getenv("GROQ_TIMEOUT_SECONDS", "60"))
+    GROQ_TIMEOUT_RETRIES: int = int(os.getenv("GROQ_TIMEOUT_RETRIES", "1"))
+    GROQ_RATE_LIMIT_RETRIES: int = int(os.getenv("GROQ_RATE_LIMIT_RETRIES", "5"))
+    GROQ_RATE_LIMIT_MAX_RETRY_DELAY_SECONDS: float = float(
+        os.getenv("GROQ_RATE_LIMIT_MAX_RETRY_DELAY_SECONDS", "60")
+    )
+    LLM_SEED: int | None = (
+        int(os.getenv("LLM_SEED")) if os.getenv("LLM_SEED", "").strip() else None
+    )
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "").rstrip("/")
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "qwen2.5-coder:3b")
     OLLAMA_TIMEOUT_SECONDS: float = float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "180"))
 
     GEMINI_API_KEY: str = clean_provider_secret(os.getenv("GEMINI_API_KEY", ""))
-    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash-lite")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
     OPENROUTER_API_KEY: str = clean_provider_secret(os.getenv("OPENROUTER_API_KEY", ""))
     OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "liquid/lfm-2.5-2.6b:free")

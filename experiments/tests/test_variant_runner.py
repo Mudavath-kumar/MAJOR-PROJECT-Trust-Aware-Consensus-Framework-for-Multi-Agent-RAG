@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from experiments.variant_runner import VariantProfile, run_variant_query
+from experiments.variant_runner import ServiceBackend, VariantProfile, run_variant_query
 
 
 CONFIG_DIR = Path(__file__).parents[1] / "configs"
@@ -368,3 +368,76 @@ def test_variant_profile_rejects_unknown_execution_modes():
                 "verification": {"mode": "none"},
             }
         )
+
+
+def _single_pass_backend(raw_output):
+    service_path = str(Path(__file__).resolve().parents[2] / "ai-service")
+    if service_path not in sys.path:
+        sys.path.insert(0, service_path)
+    backend = ServiceBackend.__new__(ServiceBackend)
+
+    async def fake_call_llm(*_args, **_kwargs):
+        return raw_output
+
+    backend._call_llm = fake_call_llm
+    return backend
+
+
+def test_single_pass_validates_claim_fields_and_retrieved_evidence_ids():
+    context = [{"chunk_id": "doc:chunk-1", "text": "Paris is the capital."}]
+    profile = _profile("baseline-rag.json")
+
+    malformed_claim = _single_pass_backend(
+        '{"answer":"Paris","claims":[{"claim_id":"c1","text":"Paris is the capital."}]}'
+    )
+    with pytest.raises(ValueError):
+        _run_immediate(malformed_claim.single_pass("What is the capital?", context, profile))
+
+    unknown_evidence = _single_pass_backend(
+        '{"answer":"Paris","claims":[{"claim_id":"c1","text":"Paris is the capital.",'
+        '"evidence_ids":["other:chunk-9"]}]}'
+    )
+    with pytest.raises(ValueError, match="unknown retrieved evidence"):
+        _run_immediate(unknown_evidence.single_pass("What is the capital?", context, profile))
+
+    valid = _single_pass_backend(
+        '{"answer":"Paris","claims":[{"claim_id":"c1","text":"Paris is the capital.",'
+        '"evidence_ids":["doc:chunk-1"]}]}'
+    )
+    result = _run_immediate(valid.single_pass("What is the capital?", context, profile))
+    assert result["claims"] == [
+        {"claim_id": "c1", "text": "Paris is the capital.", "evidence_ids": ["doc:chunk-1"]}
+    ]
+
+
+def test_verified_variants_use_grounded_short_answer_when_available():
+    class ShortAnswerBackend(FakeBackend):
+        async def researcher(self, query, context, profile):
+            output = await super().researcher(query, context, profile)
+            output["short_answer"] = "Paris"
+            return output
+
+    context = [{"chunk_id": "doc:chunk-1", "text": "The answer is Paris.", "similarity_score": 0.9}]
+    for cfg in ("rag-verification.json", "multi-agent-rag.json"):
+        profile = _profile(cfg)
+        result = _run_immediate(
+            run_variant_query(profile, "What is the answer?", context, ShortAnswerBackend(), record_id="q1")
+        )
+        assert result["status"] == "answer"
+        assert result["predicted_answer"] == "Paris"
+
+
+def test_verified_variants_ignore_ungrounded_short_answer():
+    class UngroundedShortAnswerBackend(FakeBackend):
+        async def researcher(self, query, context, profile):
+            output = await super().researcher(query, context, profile)
+            output["short_answer"] = "Berlin"
+            return output
+
+    context = [{"chunk_id": "doc:chunk-1", "text": "The answer is Paris.", "similarity_score": 0.9}]
+    profile = _profile("multi-agent-rag.json")
+    result = _run_immediate(
+        run_variant_query(profile, "What is the answer?", context, UngroundedShortAnswerBackend(), record_id="q2")
+    )
+    assert result["status"] == "answer"
+    assert result["predicted_answer"] == "The answer is Paris."

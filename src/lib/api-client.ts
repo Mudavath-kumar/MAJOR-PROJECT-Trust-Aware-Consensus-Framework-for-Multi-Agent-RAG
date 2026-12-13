@@ -64,14 +64,134 @@ export type ChatEvidenceSource = {
 };
 
 export type ChatBackendMessage = {
+  _id?: string;
   sender?: "user" | "assistant";
   content: string;
   created_at?: string;
   confidence_score?: number;
   evidence_sources?: ChatEvidenceSource[];
+  source_scope?: string[];
+  source_document_ids?: string[];
   consensus?: AssistantDecision;
   agent_executions?: unknown[];
   evaluation_matrix?: unknown;
+};
+
+export type ApiUser = {
+  _id: string;
+  email: string;
+  name?: string;
+  created_at?: string;
+};
+
+export type RemoteDocument = {
+  _id: string;
+  original_name?: string;
+  filename?: string;
+  chunks_count?: number;
+  status?: "uploaded" | "chunking" | "embedding" | "ready" | "failed" | string;
+  file_size?: number;
+  created_at?: string;
+  source_trust_score?: number | string | null;
+  tags?: string[];
+};
+
+export type DocumentChunk = {
+  chunk_id?: string;
+  text?: string;
+  metadata?: { page?: number | string; page_number?: number | string };
+};
+
+export type AuditEvaluationMatrix = {
+  faithfulness?: number | null;
+  context_precision?: number | null;
+  answer_relevance?: number | null;
+  hallucination_risk?: "low" | "medium" | "high";
+  composite_confidence?: number | null;
+  consensus_alignment?: number | null;
+};
+
+export type AuditTrailRecord = {
+  id: string;
+  conversation_id: string;
+  query: string;
+  answer: string;
+  confidence_score: number;
+  consensus_status: string;
+  consensus_score: number;
+  decision_status?: DecisionStatus;
+  decision_score?: number;
+  abstention_reason?: string | null;
+  score_components?: Record<string, number>;
+  evaluation_matrix: AuditEvaluationMatrix;
+  sources_count: number;
+  created_at: string;
+};
+
+export type AuditTrailSummary = {
+  total_evaluations: number;
+  avg_faithfulness: number;
+  avg_context_precision: number;
+  avg_answer_relevance: number | null;
+  hallucination_free_rate: number;
+};
+
+export type ConversationSummary = {
+  _id: string;
+  title: string;
+  updated_at?: string;
+};
+
+export type EvidenceResponse = {
+  message_id: string;
+  evidence_sources: ChatEvidenceSource[];
+  consensus: AssistantDecision | null;
+  agent_executions: unknown[];
+};
+
+export type AnalyticsResponse = {
+  metrics: {
+    total_queries: number;
+    avg_confidence_score: number;
+    consensus_rate: number;
+    avg_consensus_score: number;
+    avg_latency_ms: number;
+    total_documents_indexed: number;
+    total_documents: number;
+    total_chunks: number;
+  };
+  agent_performance: Array<{ agent: string; avg_confidence: number; avg_latency: number }>;
+  recent_trends: Array<{ date: string; queries: number; avg_score: number }>;
+  range: "7d" | "30d" | "all";
+};
+
+export type ApiSettings = {
+  gemini_api_key?: string | null;
+  tavily_api_key?: string | null;
+  gemini_api_key_configured: boolean;
+  tavily_api_key_configured: boolean;
+  preferred_model?: string;
+  similarity_top_k?: number;
+  consensus_threshold?: number;
+  enable_external_search?: boolean;
+};
+
+export type ApiSettingsUpdate = {
+  gemini_api_key?: string;
+  tavily_api_key?: string;
+  preferred_model?: string;
+  similarity_top_k?: number;
+  consensus_threshold?: number;
+  enable_external_search?: boolean;
+};
+
+export type HealthResponse = {
+  status: "healthy" | "degraded" | "offline";
+  backend: string;
+  database?: "connected" | "offline";
+  ready?: boolean;
+  timestamp?: string;
+  ai_service?: { status: "healthy" | "offline"; service: string };
 };
 
 export type ResearchReviewDecision = "approved" | "needs_correction";
@@ -211,26 +331,26 @@ export class ApiClient {
 
   // Auth endpoints
   static async login(email: string, password: string) {
-    return this.request<{ user: any; token: string }>("/auth/login", {
+    return this.request<{ user: ApiUser; token: string }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
   }
 
   static async register(name: string, email: string, password: string) {
-    return this.request<{ user: any; token: string }>("/auth/register", {
+    return this.request<{ user: ApiUser; token: string }>("/auth/register", {
       method: "POST",
       body: JSON.stringify({ name, email, password }),
     });
   }
 
   static async getMe() {
-    return this.request<{ user: any }>("/auth/me");
+    return this.request<{ user: ApiUser }>("/auth/me");
   }
 
   // Document endpoints
   static async getDocuments() {
-    return this.request<{ documents: any[] }>("/documents");
+    return this.request<{ documents: RemoteDocument[] }>("/documents");
   }
 
   static async uploadDocument(formData: FormData) {
@@ -312,19 +432,13 @@ export class ApiClient {
   }
 
   static async getDocumentChunks(id: string) {
-    return this.request<{ chunks: any[] }>(`/documents/${id}/chunks`);
+    return this.request<{ chunks: DocumentChunk[] }>(`/documents/${id}/chunks`);
   }
 
   static async getAuditTrail() {
     return this.request<{
-      records: any[];
-      summary: {
-        total_evaluations: number;
-        avg_faithfulness: number;
-        avg_context_precision: number;
-        avg_answer_relevance: number | null;
-        hallucination_free_rate: number;
-      };
+      records: AuditTrailRecord[];
+      summary: AuditTrailSummary;
     }>("/evidence/audit-trail");
   }
 
@@ -381,11 +495,11 @@ export class ApiClient {
 
   // Chat & Pipeline endpoints
   static async getConversations() {
-    return this.request<{ conversations: any[] }>("/chat/conversations");
+    return this.request<{ conversations: ConversationSummary[] }>("/chat/conversations");
   }
 
   static async createConversation(title?: string) {
-    return this.request<{ conversation: any }>("/chat/conversations", {
+    return this.request<{ conversation: ConversationSummary }>("/chat/conversations", {
       method: "POST",
       body: JSON.stringify({ title }),
     });
@@ -425,21 +539,21 @@ export class ApiClient {
 
   // Evidence endpoints
   static async getEvidence(messageId: string) {
-    return this.request<any>(`/evidence/messages/${messageId}`);
+    return this.request<EvidenceResponse>(`/evidence/messages/${messageId}`);
   }
 
   // Analytics endpoints
   static async getAnalytics(range: "7d" | "30d" | "all" = "7d") {
-    return this.request<any>(`/analytics/summary?range=${range}`);
+    return this.request<AnalyticsResponse>(`/analytics/summary?range=${range}`);
   }
 
   // Settings endpoints
   static async getSettings() {
-    return this.request<{ settings: any }>("/settings");
+    return this.request<{ settings: ApiSettings }>("/settings");
   }
 
-  static async updateSettings(settings: any) {
-    return this.request<{ settings: any }>("/settings", {
+  static async updateSettings(settings: ApiSettingsUpdate) {
+    return this.request<{ settings: ApiSettings }>("/settings", {
       method: "PUT",
       body: JSON.stringify(settings),
     });
@@ -450,6 +564,6 @@ export class ApiClient {
     const baseWithoutV1 = API_BASE_URL.replace(/\/api\/v1$/, "").replace(/\/v1$/, "");
     const response = await fetchWithRetry(`${baseWithoutV1}/health`, {}, { timeoutMs: 15_000 });
     if (!response.ok) throw new Error(`Health check failed (${response.status})`);
-    return response.json() as Promise<{ status: string; backend: string; ai_service?: any }>;
+    return response.json() as Promise<HealthResponse>;
   }
 }

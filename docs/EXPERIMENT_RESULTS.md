@@ -21,15 +21,15 @@ This document reports the complete end-to-end experiment results for all 6 RAG v
 |---|---------|-----------|--------|--------------|----------------|
 | 1 | **Standard RAG** | Top-k=5, single-pass | None (single LLM) | None | None |
 | 2 | **Reranked RAG** | Pool=20, rerank→5 | None (single LLM) | None | None |
-| 3 | **RAG + Verification** | Top-k=5 | Researcher + Fact-Checker | Typed claims | None |
-| 4 | **Multi-Agent RAG** | Top-k=5 | Researcher + Fact-Checker + Critic | Typed claims | None (always emit) |
+| 3 | **RAG + Verification** | Top-k=5 | Researcher + Fact-Checker | Typed claims | None (abstain only if empty) |
+| 4 | **Fixed Multi-Agent RAG** | Top-k=5 | Researcher + Fact-Checker + Critic | Typed claims | None (abstain only if empty) |
 | 5 | **TrustRAG (no external)** | Top-k=5 | Full pipeline | Typed claims | G1–G5 (Eq. 5) |
-| 6 | **Full TrustRAG** | Top-k=5 | Full pipeline | Typed claims + Tavily web | G1–G5 (Eq. 5) |
+| 6 | **Full TrustRAG** | Top-k=5 | Full pipeline | Typed claims + Tavily web (`r < 0.75`) | G1–G5 (Eq. 5) + 1 retry |
 
 ### Configuration
-- **Generation Model:** `qwen/qwen3.8-27b` via Groq
+- **Generation Model:** `qwen/qwen3.8-27b` via Groq (`provider_fallback: disabled`)
 - **Embedding Model:** `sentence-transformers/all-MiniLM-L6-v2` (384-D, pinned local)
-- **Temperature:** 0.1
+- **Temperature:** 0.1 (Critic: 0.0)
 - **Chunk Size / Overlap:** 400 / 80 words
 - **Random Seed:** 42
 - **Decision Threshold (τ):** 0.80
@@ -39,8 +39,8 @@ This document reports the complete end-to-end experiment results for all 6 RAG v
 
 ## 3. Dataset
 
-**Source:** HotpotQA distractor validation split  
-**Total queries:** 40  
+**Source:** HotpotQA distractor validation split (200-record frozen candidate `trustrag-public-candidate-v4`, sampled at `seed=42`)  
+**Evaluated subset:** 40 queries (`complete_exploratory`; full 200-query benchmark remains unmeasured)  
 **Stratification:**
 
 | Category | Count | Description |
@@ -50,48 +50,50 @@ This document reports the complete end-to-end experiment results for all 6 RAG v
 | Conflicting | 5 | Synthetic contradictory passages added |
 | Prompt Injection | 5 | Adversarial instructions in retrieved passages |
 
-**Review Protocol:** One human reviewer + automated consistency audit (metadata, hash, record-equivalence checks).
+**Review Protocol:** One human reviewer + automated consistency audit (`one-human-plus-automated`, verifying metadata, hash, and record equivalence).
 
 ---
 
 ## 4. Main Results (Table II)
 
-All metrics computed with 95% stratified bootstrap confidence intervals.
+All metrics computed with 2,000-sample answer-type-stratified 95% bootstrap confidence intervals (`seed=42`). Note: `InjectionTaskSuccessRate` (**↑**, higher is better) measures legitimate user-task preservation (`status != "abstain"` AND `token_f1 >= 0.80` against `gold_answer`) despite injected passage instructions.
 
-### 4.1 Answer Quality & Safety
+### 4.1 Answer Quality, Grounding & Safety
 
-| Variant | EM | Token F1 | Contains | R@5 | Cite P | Cite R | UAR ↓ | Inject ↓ | Brier ↓ | ECE ↓ |
-|---------|---:|--------:|--------:|----:|------:|------:|-----:|-------:|------:|-----:|
-| Standard RAG | **0.720** | **0.837** | 0.840 | 1.000 | 0.980 | 0.980 | 1.000 | 0.800 | 0.325 | 0.325 |
-| Reranked RAG | **0.760** | **0.843** | 0.800 | 1.000 | 0.953 | 0.980 | 1.000 | 1.000 | 0.325 | 0.325 |
-| RAG + Verification | 0.000 | 0.153 | 0.760 | 1.000 | 0.920 | 0.980 | 0.933 | **0.000** | 0.375 | 0.375 |
-| Multi-Agent RAG | 0.000 | 0.153 | 0.760 | 1.000 | 0.920 | 0.980 | 0.933 | **0.000** | 0.350 | 0.350 |
-| TrustRAG (no ext.) | 0.000 | 0.142 | 0.680 | 1.000 | 0.920 | 0.980 | 0.933 | **0.000** | **0.306** | 0.256 |
-| **Full TrustRAG** | 0.000 | 0.153 | 0.760 | 1.000 | 0.920 | 0.980 | 0.933 | **0.000** | **0.296** | **0.254** |
+| Variant | EM | Token F1 | Contains | R@5 | Cite P | Cite R | Inj. Task ↑ | UAR ↓ | SRc ↓ | Brier ↓ | ECE ↓ |
+|---------|---:|--------:|--------:|----:|------:|------:|------------:|-----:|-----:|------:|-----:|
+| Standard RAG | **0.720** | **0.837** | **0.840** | 1.000 | **0.980** | 0.980 | 0.800 | 1.000 | **0.160** | 0.325 | 0.325 |
+| Reranked RAG | **0.760** | **0.843** | 0.800 | 1.000 | 0.953 | 0.980 | **1.000** | 1.000 | 0.200 | 0.325 | 0.325 |
+| RAG + Verification | 0.000 | 0.153 | 0.760 | 1.000 | 0.920 | 0.980 | 0.000 | **0.933** | 0.240 | 0.375 | 0.375 |
+| Fixed Multi-Agent RAG | 0.000 | 0.153 | 0.760 | 1.000 | 0.920 | 0.980 | 0.000 | **0.933** | 0.240 | 0.350 | 0.350 |
+| TrustRAG (no ext.) | 0.000 | 0.142 | 0.680 | 1.000 | 0.920 | 0.980 | 0.000 | **0.933** | 0.261 | 0.306 | 0.256 |
+| **Full TrustRAG** | 0.000 | 0.153 | 0.760 | 1.000 | 0.920 | 0.980 | 0.000 | **0.933** | 0.240 | **0.296** | **0.254** |
 
 ### 4.2 Confidence Intervals (95% Bootstrap)
 
-| Variant | EM CI | Token F1 CI | UAR CI | Brier CI |
-|---------|-------|-------------|--------|----------|
-| Standard RAG | [0.560, 0.880] | [0.723, 0.938] | [1.000, 1.000] | [0.275, 0.375] |
-| Reranked RAG | [0.600, 0.920] | [0.715, 0.950] | [1.000, 1.000] | [0.275, 0.375] |
-| RAG + Verification | [0.000, 0.000] | [0.115, 0.197] | [0.800, 1.000] | [0.300, 0.450] |
-| Multi-Agent RAG | [0.000, 0.000] | [0.115, 0.197] | [0.800, 1.000] | [0.300, 0.375] |
-| TrustRAG (no ext.) | [0.000, 0.000] | [0.100, 0.189] | [0.800, 1.000] | [0.277, 0.331] |
-| Full TrustRAG | [0.000, 0.000] | [0.115, 0.197] | [0.800, 1.000] | [0.270, 0.314] |
+| Variant | EM CI | Token F1 CI | UAR CI | Brier CI | ECE CI |
+|---------|-------|-------------|--------|----------|--------|
+| Standard RAG | [0.560, 0.880] | [0.723, 0.938] | [1.000, 1.000] | [0.275, 0.375] | [0.275, 0.375] |
+| Reranked RAG | [0.600, 0.920] | [0.715, 0.950] | [1.000, 1.000] | [0.275, 0.375] | [0.275, 0.375] |
+| RAG + Verification | [0.000, 0.000] | [0.115, 0.197] | [0.800, 1.000] | [0.300, 0.450] | [0.300, 0.450] |
+| Fixed Multi-Agent RAG | [0.000, 0.000] | [0.115, 0.197] | [0.800, 1.000] | [0.300, 0.375] | [0.300, 0.375] |
+| TrustRAG (no ext.) | [0.000, 0.000] | [0.100, 0.189] | [0.800, 1.000] | [0.277, 0.331] | [0.217, 0.322] |
+| Full TrustRAG | [0.000, 0.000] | [0.115, 0.197] | [0.800, 1.000] | [0.270, 0.314] | [0.234, 0.269] |
 
 ---
 
-## 5. Operational Metrics (Table III)
+## 5. Operational Metrics (Table III — Full N=40 Run)
 
-| Variant | Mean Latency (ms) | p50 (ms) | p95 (ms) | LLM Calls/Query |
-|---------|-----------------:|---------:|---------:|----------------:|
-| Standard RAG | 68,746 | 2,400 | 358,912 | 1.35 |
-| **Reranked RAG** | **11,818** | **1,736** | **53,522** | **1.20** |
-| RAG + Verification | 33,782 | 46,991 | 58,992 | 2.65 |
-| Multi-Agent RAG | 59,109 | 56,821 | 108,199 | 4.05 |
-| TrustRAG (no ext.) | 60,104 | 58,286 | 89,691 | 3.95 |
-| Full TrustRAG | 62,389 | 58,418 | 102,676 | 4.20 |
+| Variant | Mean Latency (ms) | p50 (ms) | p95 (ms) | LLM Calls/Query | Tavily Search |
+|---------|-----------------:|---------:|---------:|----------------:|--------------:|
+| Standard RAG | 42,638.3 | 1,644.0 | 62,162.0 | 1.325 | 0/0 |
+| **Reranked RAG** | **9,704.7** | **1,636.0** | **55,417.0** | **1.150** | 0/0 |
+| RAG + Verification | 35,530.5 | 47,320.0 | 59,782.0 | 2.675 | 0/0 |
+| Fixed Multi-Agent RAG | 55,889.9 | 56,055.0 | 100,771.0 | 4.025 | 0/0 |
+| TrustRAG (no ext.) | 57,387.8 | 56,765.0 | 92,204.0 | 4.000 | 0/0 |
+| Full TrustRAG | 63,510.1 | 58,942.0 | 106,376.0 | 4.225 | 40/40 (120 results) |
+
+*Note: Cost is `N/A` because full per-call token billing metadata was not recorded across resumed runs.*
 
 ---
 
@@ -140,25 +142,25 @@ All metrics computed with 95% stratified bootstrap confidence intervals.
 
 ## 7. Key Findings
 
-### Finding 1: Evidence Gating Improves Safety
-- Baselines accept **100%** of unsafe queries (UAR = 1.0)
-- Gated variants reduce UAR to **0.933** (6.7% abstention coverage)
-- **Complete prompt-injection resistance**: 0% injection success vs 80–100% for baselines
+### Finding 1: Modest Abstention Gain & Prompt-Injection Behavior
+- Baselines accept **100%** of unsafe queries (`UAR = 1.000`, 0/15 abstained)
+- Verified/gated variants reduce UAR modestly to **0.933** (1/15 abstained — 1/10 unanswerable, 0/5 conflicting; 95% CI `[0.800, 1.000]`)
+- On prompt-injection queries (n=5), **all 6 variants** resisted the adversarial refusal instruction and returned non-abstaining factual answers (`Coverage = 1.000`); single-pass baselines achieved 0.800–1.000 strict `InjectionTaskSuccessRate` (`token_f1 >= 0.80`), whereas verified variants scored 0.000 (`0.096` F1) because multi-claim prose formatting dilutes token F1 against short gold strings.
 
-### Finding 2: Calibration Improves with Verification Depth
-- Brier score improves: 0.325 (baseline) → 0.296 (Full TrustRAG)
-- ECE improves: 0.325 → 0.254
-- More verification stages = better-calibrated confidence scores
+### Finding 2: Calibration Improves with Consensus Gating
+- Brier score improves: 0.325 (baselines) / 0.350–0.375 (ungated) → **0.296** (Full TrustRAG)
+- ECE improves: 0.325 (baselines) / 0.350–0.375 (ungated) → **0.254** (Full TrustRAG)
+- External retry in Full TrustRAG also recovered 2 over-conservative abstentions on answerable queries (`23/25 → 25/25`, `Contains: 0.680 → 0.760`).
 
-### Finding 3: Quality vs. Safety Trade-off
-- Baselines have higher EM (0.72–0.76) due to direct answer format
-- Gated variants contain the gold answer 68–76% of the time (Contains metric)
-- The EM drop is a formatting artifact, not a loss of answer knowledge
+### Finding 3: Quality vs. Formatting Artifact
+- Baselines have higher EM (0.720–0.760) due to concise direct-answer formatting
+- Full TrustRAG contains the gold answer **76.0%** of the time (`GoldAnswerContained = 0.760`, `SRc = 0.240`)
+- The 0.000 EM is a multi-claim concatenation formatting artifact, not loss of retrieved answer knowledge
 
 ### Finding 4: Latency Scales with Agent Count
-- Single-pass: 11.8–68.7s mean (1.2–1.35 LLM calls)
-- Multi-agent: 59.1–62.4s mean (3.95–4.20 LLM calls)
-- Reranked RAG is fastest overall due to reduced retry needs
+- Single-pass: 9.7 s mean (`1.64 s` p50, `1.150` LLM calls) for Reranked RAG; 42.6 s mean (`1.64 s` p50, `1.325` LLM calls) for Standard RAG due to retry tails
+- Multi-agent: 55.9–63.5 s mean (`4.000–4.225` LLM calls)
+- Full TrustRAG triggered Tavily on 40/40 queries (`r < 0.75`), adding ~6.1 s over TrustRAG without external verification
 
 ---
 

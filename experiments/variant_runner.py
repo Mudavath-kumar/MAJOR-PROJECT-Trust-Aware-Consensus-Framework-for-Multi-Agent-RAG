@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+import inspect
 import json
 from pathlib import Path
+import re
 import sys
 from time import perf_counter
 from typing import Any, Protocol
@@ -241,6 +243,40 @@ def _support_score(claims: list[dict[str, Any]]) -> float:
     return sum(bool(claim.get("supported")) for claim in claims) / len(claims)
 
 
+def _verified_variant_answer(researcher: dict[str, Any], claims: list[dict[str, Any]]) -> str:
+    claim_texts = [claim["text"] for claim in claims if claim.get("text")]
+    short_answer = str(researcher.get("short_answer") or "").strip()
+    if short_answer and claim_texts:
+        service_path = str(Path(__file__).resolve().parents[1] / "ai-service")
+        if service_path not in sys.path:
+            sys.path.insert(0, service_path)
+        from app.rag.relevance import is_grounded_short_answer
+
+        if is_grounded_short_answer(short_answer, claim_texts):
+            return short_answer
+    return " ".join(claim_texts)
+
+
+async def _call_consensus(
+    backend: VariantBackend,
+    researcher: dict[str, Any],
+    fact_checker: dict[str, Any],
+    critic: dict[str, Any],
+    trust_assessor: dict[str, Any],
+    context: list[dict[str, Any]],
+    profile: VariantProfile,
+    query: str,
+) -> dict[str, Any]:
+    sig = inspect.signature(backend.consensus)
+    if "query" in sig.parameters:
+        return await backend.consensus(
+            researcher, fact_checker, critic, trust_assessor, context, profile, query=query
+        )
+    return await backend.consensus(
+        researcher, fact_checker, critic, trust_assessor, context, profile
+    )
+
+
 async def run_variant_query(
     profile: VariantProfile,
     query: str,
@@ -293,7 +329,7 @@ async def run_variant_query(
         verification_calls = 1
         claims = _verified_claims(researcher, fact_checker, set(retrieved_ids))
         cited_ids = _evidence_from_claims(claims)
-        answer = " ".join(claim["text"] for claim in claims if claim["text"])
+        answer = _verified_variant_answer(researcher, claims)
         decision_score = _support_score(claims)
         if not answer:
             status = "abstain"
@@ -309,7 +345,7 @@ async def run_variant_query(
         verification_calls = 1
         claims = _verified_claims(researcher, fact_checker, set(retrieved_ids))
         cited_ids = _evidence_from_claims(claims)
-        answer = " ".join(claim["text"] for claim in claims if claim["text"])
+        answer = _verified_variant_answer(researcher, claims)
         decision_score = _support_score(claims)
         if not answer:
             status = "abstain"
@@ -342,8 +378,8 @@ async def run_variant_query(
         agent_outputs.append({"stage": "critic", "output": critic})
         trust_assessor = await backend.trust_assessor(context)
         agent_outputs.append({"stage": "trust_assessor", "output": trust_assessor})
-        consensus = await backend.consensus(
-            researcher, fact_checker, critic, trust_assessor, context, profile
+        consensus = await _call_consensus(
+            backend, researcher, fact_checker, critic, trust_assessor, context, profile, query
         )
         agent_outputs.append({"stage": "consensus", "output": consensus})
         if (
@@ -369,8 +405,8 @@ async def run_variant_query(
             critic = await backend.critic(query, researcher, fact_checker, context, profile)
             critic_diagnostics = dict(critic.get("critic") or {})
             agent_outputs.append({"stage": "critic_retry", "output": critic})
-            consensus = await backend.consensus(
-                researcher, fact_checker, critic, trust_assessor, context, profile
+            consensus = await _call_consensus(
+                backend, researcher, fact_checker, critic, trust_assessor, context, profile, query
             )
             agent_outputs.append({"stage": "consensus_retry", "output": consensus})
         verification_calls = 1
@@ -440,6 +476,8 @@ class ServiceBackend:
         self.external_verification_available = bool(self._tavily_key)
 
     async def single_pass(self, query, context, profile):
+        from app.agents.schemas import Claim
+
         context_text = "\n\n".join(
             f"[{chunk.get('chunk_id')}] {chunk.get('text', '')}" for chunk in context
         )
@@ -456,10 +494,61 @@ class ServiceBackend:
             model=profile.model,
             temperature=profile.temperature,
             max_output_tokens=768,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "baseline_answer",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "answer": {"type": "string"},
+                            "claims": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "claim_id": {"type": "string"},
+                                        "text": {"type": "string"},
+                                        "evidence_ids": {
+                                            "type": "array",
+                                            "items": {"type": "string"},
+                                        },
+                                    },
+                                    "required": ["claim_id", "text", "evidence_ids"],
+                                    "additionalProperties": False,
+                                },
+                            },
+                        },
+                        "required": ["answer", "claims"],
+                        "additionalProperties": False,
+                    },
+                },
+            },
         )
         payload = _decode_json_object(raw)
         if not isinstance(payload.get("answer"), str) or not isinstance(payload.get("claims"), list):
             raise ValueError("single-pass output requires answer and claims")
+        validated_claims = []
+        for item in payload["claims"]:
+            if not isinstance(item, dict):
+                raise ValueError("single-pass claims must be JSON objects")
+            missing_fields = {"claim_id", "text", "evidence_ids"} - item.keys()
+            if missing_fields:
+                raise ValueError(
+                    "single-pass claim is missing required fields: "
+                    + ", ".join(sorted(missing_fields))
+                )
+            validated_claims.append(Claim.model_validate(item))
+        retrieved_ids = set(_retrieved_ids(context))
+        for claim in validated_claims:
+            unknown_ids = set(claim.evidence_ids) - retrieved_ids
+            if unknown_ids:
+                raise ValueError(
+                    "single-pass claim references unknown retrieved evidence IDs: "
+                    + ", ".join(sorted(unknown_ids))
+                )
+        payload["claims"] = [claim.model_dump() for claim in validated_claims]
         payload["raw_output"] = raw
         return payload
 
@@ -486,11 +575,12 @@ class ServiceBackend:
     async def trust_assessor(self, context):
         return self._assess_trust(context)
 
-    async def consensus(self, researcher, fact_checker, critic, trust_assessor, context, profile):
+    async def consensus(self, researcher, fact_checker, critic, trust_assessor, context, profile, *, query: str = ""):
         return self._compute_consensus(
             researcher=researcher,
             fact_checker=fact_checker,
             critic=critic,
             trust_assessor=trust_assessor,
             retrieved_chunks=context,
+            query=query,
         )

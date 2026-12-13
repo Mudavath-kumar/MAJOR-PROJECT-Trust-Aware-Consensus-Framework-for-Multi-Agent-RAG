@@ -65,7 +65,8 @@ def decide_answer_status(
             decision_score=score,
             abstention_reason="Retrieved evidence contains a contradiction.",
         )
-    if score < 0.20:
+    minimum_answer_score = max(0.0, calibrated_threshold - 0.20)
+    if score < minimum_answer_score:
         return DecisionResult(
             status="abstain",
             decision_score=score,

@@ -1,5 +1,12 @@
 # Public RAG Benchmark Dataset Implementation Plan
 
+> **Historical predecessor plan; do not execute as written.** This plan
+> describes the earlier two-human review workflow and pre-v4 candidate.
+> V4 is the current corrected candidate; its workflow records one human review
+> plus automated consistency checks, which do not establish semantic
+> correctness or reviewer agreement. See the v4 `README.md`, `REVIEW-GUIDE.md`,
+> and `experiments/README.md` for current status and procedures.
+
 > **For agentic workers:** Execute inline with the plan-and-test workflow; preserve all pre-existing worktree changes.
 
 **Goal:** Replace the empty TrustRAG draft with a reproducible, attributed, review-gated candidate benchmark derived from public HotpotQA validation examples and clearly marked controlled challenge cases.

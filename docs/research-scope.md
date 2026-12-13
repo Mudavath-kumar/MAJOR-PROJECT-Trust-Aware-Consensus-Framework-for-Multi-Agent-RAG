@@ -38,12 +38,15 @@ not an independent fact-checking model.
 
 ## Required evaluation
 
-The research release compares vanilla RAG, citation RAG, multi-agent RAG
-without gating, TrustRAG without external verification, full TrustRAG, and
-component ablations. It reports correctness, retrieval recall, citation
-precision/recall, gold-evidence overlap, human-labelled unsupported-claim rate,
-human-labelled hallucination rate, calibration, abstention coverage/risk,
-latency, and cost.
+The six-variant release compares `baseline-rag`, `reranked-rag`,
+`rag-verification`, `multi-agent-rag`, `trustrag-no-external`, and `trustrag`.
+It reports correctness, retrieval recall, citation precision/recall,
+gold-evidence overlap, unsafe acceptance, abstention coverage/risk,
+decision-score diagnostics, latency, orchestration counts, and cost only when
+usage and pricing telemetry are available. A human-labelled unsupported-claim
+or hallucination rate is optional only after independent claim-level human
+annotation against source documents; it is not a required metric and must not
+be inferred from the runtime verifier.
 
 The reproducible metric name for abstention risk is
 `unsafe_acceptance_rate`: the fraction of unanswerable or conflicting
@@ -85,7 +88,11 @@ manifests, and report the single-reviewer limitation in the paper.
 
 ## Limitations
 
-The runtime score is a decision aid until calibrated against labelled answers.
+The current consensus threshold is fixed; although configs contain a
+`threshold_calibration_split` field, the runner does not consume it or fit a
+threshold. Call the decision score a heuristic until a separate calibration
+procedure is run and reported. The runtime score is a decision aid until
+calibrated against labelled answers.
 LLM-based verification can share the generator's errors, external search can
 introduce a separate evidence source, and results may vary by provider/model.
 The paper must report these limitations and include security tests for prompt

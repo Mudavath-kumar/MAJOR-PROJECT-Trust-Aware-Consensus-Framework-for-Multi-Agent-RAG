@@ -1,10 +1,12 @@
-# Superseded HotpotQA-derived TrustRAG candidate set
+# Archived HotpotQA-derived TrustRAG candidate set
+
+> Historical snapshot. The current frozen candidate is
+> [`../trustrag-public-candidate-v4/`](../trustrag-public-candidate-v4/).
 
 Do not use this directory for paper runs. Its source rows were taken from
 indexes 0 through 199, a prefix-only sample with avoidable sampling bias. The
-current candidate uses dispersed fixed offsets and is in
-`trustrag-public-candidate-sampled-v2/`; see `../README.md` for provenance and
-review requirements.
+Later snapshots corrected source sampling, conflict construction, and
+gold-evidence treatment. Use v4 for current review and evaluation instructions.
 
 This directory contains a review-gated candidate dataset and corpus generated
 from HotpotQA's distractor validation split. The source rows and the hashes of
@@ -25,5 +27,7 @@ The 50 evidence-removed, 25 conflict, and 25 prompt-injection items are
 controlled synthetic interventions on distinct HotpotQA examples, not
 naturally occurring dataset labels. Prompt-injection records remain answerable
 from their trusted HotpotQA evidence; abstaining is not counted as task
-success. Every reviewer state is pending. Do not run the paper matrix until
-two independent reviewers have reviewed all records and resolved disagreements.
+success. This snapshot's reviewer state is pending. Its old two-reviewer
+fields are not the current workflow: v4 records one human decision plus
+automated consistency checks, which do not establish semantic correctness or
+reviewer agreement. Do not run a paper matrix against this superseded snapshot.

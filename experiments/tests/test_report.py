@@ -194,7 +194,12 @@ def test_report_can_label_exploratory_runs_as_provisional(tmp_path):
         "vanilla-rag",
         [_record("q1", "Paris", 0.9)],
         paper_eligible=False,
-        manifest_extra={"run_mode": "exploratory", "raw_outputs_retained": True},
+        manifest_extra={
+            "run_mode": "exploratory",
+            "raw_outputs_retained": True,
+            "review_protocol": "one-human-plus-automated",
+            "human_reviewer_count": 1,
+        },
     )
 
     report = render_comparison_report(
@@ -203,7 +208,10 @@ def test_report_can_label_exploratory_runs_as_provisional(tmp_path):
 
     assert report["paper_eligible"] is False
     assert report["run_mode"] == "exploratory-provisional"
-    assert any("human review is pending" in note.casefold() for note in report["interpretation_notes"])
+    notes = " ".join(report["interpretation_notes"]).casefold()
+    assert "one-human-plus-automated" in notes
+    assert "automated-only dataset review" not in notes
+    assert "human review is pending" not in notes
 
 
 def test_report_rejects_metrics_that_do_not_match_predictions(tmp_path):

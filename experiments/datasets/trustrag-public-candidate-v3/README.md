@@ -4,9 +4,9 @@
 > contradiction chunk in `gold_evidence_ids`. Do not review or use v3 for paper
 > runs. It is retained as an immutable audit snapshot.
 
-This is the current 200-record candidate generated from the frozen public
-HotpotQA distractor validation sample. All records remain pending review; this
-is not paper results.
+This is a superseded 200-record snapshot generated from the frozen public
+HotpotQA distractor validation sample. V4 is current. All v3 records remain
+pending; this is not paper results.
 
 Use the authenticated TrustRAG console at `/app/research-review` to inspect
 records and save decisions in MongoDB. The screen shows source labels, the
@@ -29,7 +29,8 @@ HotpotQA is distributed under CC BY-SA 4.0. Retain attribution and share-alike
 terms when redistributing derived passage text. See the
 [official HotpotQA page](https://hotpotqa.github.io/index.html).
 
-The approved export records one human reviewer plus automated consistency
-checks. The automated checks do not prove semantic correctness or independent
-reviewer agreement. Dataset approval is separate from running the six paper
-variants and collecting their result tables.
+The separate v4 export records one human reviewer plus automated consistency
+checks. Those checks do not prove semantic correctness or reviewer agreement,
+and its metadata does not authenticate who made each decision. V3 itself is
+superseded; do not associate v4 approval metadata with v3 records. Dataset
+review and running the six paper variants are separate steps.

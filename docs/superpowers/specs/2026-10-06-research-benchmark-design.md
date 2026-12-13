@@ -1,5 +1,10 @@
 # TrustRAG Research Benchmark Design
 
+> **Superseded design snapshot.** This document describes five variants and
+> predates the current six-variant matrix and v4 review workflow. Use the
+> current contracts in `experiments/README.md` and
+> `experiments/datasets/trustrag-public-candidate-v4/README.md` for evaluation.
+
 ## Goal
 
 Create a reproducible, research-only evaluation workflow that builds a

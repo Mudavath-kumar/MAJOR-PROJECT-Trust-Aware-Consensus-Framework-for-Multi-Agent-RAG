@@ -1,9 +1,10 @@
 import asyncio
 import logging
-from typing import Optional
+import re
+from typing import Any, Optional
 import httpx
 from .config import settings
-from .llm_telemetry import complete_llm_attempt, record_llm_attempt
+from .llm_telemetry import complete_llm_attempt, record_llm_attempt, record_llm_usage
 
 logger = logging.getLogger("trustrag.llm")
 
@@ -21,9 +22,6 @@ except ImportError:
 
 _client = None
 _client_key = ""
-_GEMINI_RETRYABLE_STATUS_CODES = {408, 429, 500, 502, 503, 504}
-
-
 class LLMProvidersUnavailable(RuntimeError):
     """Raised when every configured LLM provider fails to produce a response."""
 
@@ -43,10 +41,43 @@ def _gemini_status_code(error: Exception) -> Optional[int]:
     return None
 
 
-def _is_retryable_gemini_error(error: Exception) -> bool:
-    # Only retry rate limits (429). Retrying timeouts or network failures
-    # causes unacceptable 60-120s generation delays before fallbacks engage.
-    return _gemini_status_code(error) == 429
+def _rate_limit_seconds(value: Optional[str]) -> Optional[float]:
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:s|seconds?)?\s*", value, re.IGNORECASE)
+    if not match:
+        return None
+    try:
+        return max(0.0, float(match.group(1)))
+    except ValueError:
+        return None
+
+
+def _groq_retry_delay_seconds(response: Any) -> Optional[float]:
+    headers = getattr(response, "headers", {})
+    delays = []
+    for header in ("retry-after", "x-ratelimit-reset-tokens"):
+        delay = _rate_limit_seconds(headers.get(header))
+        if delay is not None:
+            delays.append(delay)
+
+    remaining_requests = _rate_limit_seconds(headers.get("x-ratelimit-remaining-requests"))
+    if remaining_requests == 0:
+        request_reset = _rate_limit_seconds(headers.get("x-ratelimit-reset-requests"))
+        if request_reset is not None:
+            delays.append(request_reset)
+
+    return max(delays) if delays else None
+
+
+def _should_retry_groq_rate_limit(
+    delay: Optional[float], *, retries: int, max_retries: int, max_delay: float
+) -> bool:
+    return (
+        delay is not None
+        and retries < max(0, max_retries)
+        and 0 <= delay <= max(0.0, max_delay)
+    )
 
 
 def _provider_error_summary(provider: str, error: Exception) -> str:
@@ -66,7 +97,52 @@ def _provider_error_summary(provider: str, error: Exception) -> str:
         status_code = None
     if status_code is not None:
         detail = labels.get(status_code, "request rejected")
-        return f"{provider} HTTP {status_code}: {detail}"
+        summary = f"{provider} HTTP {status_code}: {detail}"
+        if status_code == 429 and response is not None:
+            rate_headers = []
+            for header in (
+                "x-ratelimit-remaining-tokens",
+                "x-ratelimit-reset-tokens",
+                "x-ratelimit-remaining-requests",
+                "x-ratelimit-reset-requests",
+            ):
+                value = response.headers.get(header, "")
+                if value and re.fullmatch(r"[0-9A-Za-z.:]+", value):
+                    rate_headers.append(f"{header.removeprefix('x-ratelimit-')}={value}")
+            if rate_headers:
+                summary += "; rate_limit=" + ",".join(rate_headers)
+        if status_code in {400, 413, 422, 429} and response is not None:
+            try:
+                body = response.json()
+            except (TypeError, ValueError):
+                body = {}
+            provider_detail = body.get("error") if isinstance(body, dict) else None
+            if isinstance(provider_detail, dict):
+                error_message = provider_detail.get("message")
+                failed_generation = provider_detail.get("failed_generation")
+                detail_parts = [
+                    value.strip()
+                    for value in (error_message, failed_generation)
+                    if isinstance(value, str) and value.strip()
+                ]
+                provider_detail = " | ".join(detail_parts)
+            if isinstance(provider_detail, str) and provider_detail.strip():
+                provider_detail = re.sub(r"\s+", " ", provider_detail).strip()
+                for secret in (
+                    settings.GROQ_API_KEY,
+                    settings.GEMINI_API_KEY,
+                    settings.OPENROUTER_API_KEY,
+                    settings.TAVILY_API_KEY,
+                ):
+                    if secret:
+                        provider_detail = provider_detail.replace(secret, "[redacted]")
+                provider_detail = re.sub(
+                    r"(?i)\b(?:gsk|tvly|sk-or-v1)-[A-Za-z0-9_-]+",
+                    "[redacted]",
+                    provider_detail,
+                )[:240]
+                summary += f"; provider_detail={provider_detail}"
+        return summary
     if isinstance(error, (TimeoutError, asyncio.TimeoutError)):
         return f"{provider} request timed out"
     return f"{provider} request failed ({type(error).__name__})"
@@ -87,10 +163,26 @@ def _get_active_provider() -> str:
     selected_provider = settings.LLM_PROVIDER
     if selected_provider == "ollama":
         return "ollama" if settings.OLLAMA_BASE_URL else "unavailable"
+    if selected_provider == "gemini":
+        return "gemini" if settings.GEMINI_API_KEY and _gemini_available else "unavailable"
     if selected_provider == "openrouter_free":
-        return "openrouter_free" if settings.OPENROUTER_API_KEY else "unavailable"
+        model_is_free = settings.OPENROUTER_MODEL == "openrouter/free" or settings.OPENROUTER_MODEL.endswith(":free")
+        return "openrouter_free" if settings.OPENROUTER_API_KEY and model_is_free else "unavailable"
     if selected_provider == "groq_free":
         return "groq_free" if settings.GROQ_API_KEY else "unavailable"
+    if selected_provider == "auto":
+        if settings.GROQ_API_KEY:
+            return "groq_free"
+        if settings.OPENROUTER_API_KEY and (
+            settings.OPENROUTER_MODEL == "openrouter/free"
+            or settings.OPENROUTER_MODEL.endswith(":free")
+        ):
+            return "openrouter_free"
+        if settings.GEMINI_API_KEY and _gemini_available:
+            return "gemini"
+        if settings.OLLAMA_BASE_URL:
+            return "ollama"
+        return "unavailable"
     if settings.GEMINI_API_KEY and _gemini_available:
         return "gemini"
     if settings.OPENROUTER_API_KEY:
@@ -152,6 +244,7 @@ async def call_llm(
     temperature: float = 0.2,
     api_key_override: Optional[str] = None,
     max_output_tokens: int = 1024,
+    response_format: Optional[dict[str, Any]] = None,
 ) -> str:
     if settings.LLM_PROVIDER == "ollama":
         return await _call_ollama(
@@ -169,146 +262,149 @@ async def call_llm(
                 "Groq free mode is selected but GROQ_API_KEY is not configured."
             )
         selected_model = settings.GROQ_MODEL
-        attempt = record_llm_attempt("groq", selected_model)
-        try:
-            async with httpx.AsyncClient(timeout=12.0) as client:
-                request_payload = {
-                    "model": selected_model,
-                    "messages": [
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": prompt},
-                    ],
-                    "temperature": temperature,
-                    "max_tokens": max_output_tokens,
-                }
-                if selected_model.startswith("qwen/qwen3.8"):
-                    request_payload["reasoning_effort"] = "none"
+        rate_limit_retries = 0
+        max_rate_limit_retries = max(0, settings.GROQ_RATE_LIMIT_RETRIES)
+        timeout_retries = 0
+        max_timeout_retries = max(0, settings.GROQ_TIMEOUT_RETRIES)
+        while True:
+            attempt = record_llm_attempt("groq", selected_model)
+            try:
+                async with httpx.AsyncClient(timeout=max(1.0, settings.GROQ_TIMEOUT_SECONDS)) as client:
+                    request_payload = {
+                        "model": selected_model,
+                        "messages": [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": prompt},
+                        ],
+                        "temperature": temperature,
+                        "max_tokens": max_output_tokens,
+                    }
+                    if selected_model.startswith("qwen/qwen3.8"):
+                        request_payload["reasoning_effort"] = "none"
+                    if settings.LLM_SEED is not None:
+                        request_payload["seed"] = int(settings.LLM_SEED)
+                    if response_format is not None:
+                        request_payload["response_format"] = (
+                            {"type": "json_object"}
+                            if settings.LLM_GROQ_JSON_OBJECT_MODE
+                            else response_format
+                        )
 
-                response = await client.post(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {settings.GROQ_API_KEY}",
-                        "Content-Type": "application/json",
-                    },
-                    json=request_payload,
-                )
-                # Do not retry 429s: Groq's free tier enforces account/model
-                # limits and retrying can only add load to an exhausted quota.
-                response.raise_for_status()
-                content = response.json().get("choices", [{}])[0].get("message", {}).get("content", "")
-            if not isinstance(content, str) or not content.strip():
-                raise RuntimeError("Groq returned an empty response")
-            complete_llm_attempt(attempt, succeeded=True)
-            return content
-        except Exception as error:
-            complete_llm_attempt(attempt, succeeded=False)
-            failure_summary = _provider_error_summary("Groq", error)
-            response = getattr(error, "response", None)
-            retry_after = getattr(response, "headers", {}).get("retry-after")
-            if _gemini_status_code(error) == 429 and retry_after and retry_after.isdigit():
-                failure_summary += f"; retry after {retry_after} seconds"
-            if _gemini_status_code(error) == 429 and settings.OLLAMA_BASE_URL:
-                logger.warning("Groq rate limit reached; continuing with the configured local model")
-                try:
-                    return await _call_ollama(
-                        prompt,
-                        system_prompt,
-                        model,
-                        temperature,
-                        max_output_tokens,
-                        timeout_seconds=min(max(1.0, settings.OLLAMA_TIMEOUT_SECONDS), 45.0),
+                    response = await client.post(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+                            "Content-Type": "application/json",
+                        },
+                        json=request_payload,
                     )
-                except LLMProvidersUnavailable:
-                    failure_summary += "; local Ollama fallback failed"
-            logger.warning(
-                "Groq free-tier request failed (model=%s): %s",
-                selected_model,
-                failure_summary,
-            )
-            raise LLMProvidersUnavailable(
-                f"{failure_summary}; model={selected_model}; no paid provider was tried."
-            ) from error
+                    response.raise_for_status()
+                    response_body = response.json()
+                    content = response_body.get("choices", [{}])[0].get("message", {}).get("content", "")
+                    record_llm_usage(attempt, response_body.get("usage"))
+                if not isinstance(content, str) or not content.strip():
+                    raise RuntimeError("Groq returned an empty response")
+                complete_llm_attempt(attempt, succeeded=True)
+                return content
+            except Exception as error:
+                complete_llm_attempt(attempt, succeeded=False)
+                failure_summary = _provider_error_summary("Groq", error)
+                response = getattr(error, "response", None)
+                is_rate_limited = _gemini_status_code(error) == 429
+                retry_delay = _groq_retry_delay_seconds(response) if is_rate_limited else None
+                if retry_delay is not None:
+                    failure_summary += f"; retry after {retry_delay:g} seconds"
+                    max_retry_delay = max(
+                        0.0, settings.GROQ_RATE_LIMIT_MAX_RETRY_DELAY_SECONDS
+                    )
+                    if _should_retry_groq_rate_limit(
+                        retry_delay,
+                        retries=rate_limit_retries,
+                        max_retries=max_rate_limit_retries,
+                        max_delay=max_retry_delay,
+                    ):
+                        delay = retry_delay
+                        logger.warning(
+                            "Groq rate limit reached; waiting %s seconds before same-model retry %s/%s",
+                            delay,
+                            rate_limit_retries + 1,
+                            max_rate_limit_retries,
+                        )
+                        await asyncio.sleep(delay)
+                        rate_limit_retries += 1
+                        continue
+                # TransportError covers timeouts plus dropped/refused connections
+                # (RemoteProtocolError, ConnectError, ReadError) that are transient.
+                if isinstance(error, httpx.TransportError) and timeout_retries < max_timeout_retries:
+                    timeout_retries += 1
+                    logger.warning(
+                        "Groq request failed in transit (%s); retrying the same model (%s/%s)",
+                        type(error).__name__,
+                        timeout_retries,
+                        max_timeout_retries,
+                    )
+                    await asyncio.sleep(1)
+                    continue
+                if (
+                    is_rate_limited
+                    and settings.OLLAMA_BASE_URL
+                    and not settings.LLM_STRICT_PROVIDER
+                ):
+                    logger.warning("Groq rate limit reached; continuing with the configured local model")
+                    try:
+                        return await _call_ollama(
+                            prompt,
+                            system_prompt,
+                            model,
+                            temperature,
+                            max_output_tokens,
+                            timeout_seconds=min(max(1.0, settings.OLLAMA_TIMEOUT_SECONDS), 45.0),
+                        )
+                    except LLMProvidersUnavailable:
+                        failure_summary += "; local Ollama fallback failed"
+                logger.warning(
+                    "Groq free-tier request failed (model=%s): %s",
+                    selected_model,
+                    failure_summary,
+                )
+                raise LLMProvidersUnavailable(
+                    f"{failure_summary}; model={selected_model}; no paid provider was tried."
+                ) from error
 
     key = api_key_override or settings.GEMINI_API_KEY
     chosen_model = model or settings.GEMINI_MODEL
-    # Normalize legacy, deprecated (e.g. gemini-2.0, gemini-2.5) or invalid model names
-    VALID_GEMINI_PREFIXES = ("gemini-2.0", "gemini-1.5", "gemini-2.5", "gemini-3.5", "gemini-3.1")
-    if not chosen_model or not any(chosen_model.startswith(p) for p in VALID_GEMINI_PREFIXES):
-        logger.info("Non-standard model '%s' requested, normalizing to '%s'", chosen_model, settings.GEMINI_MODEL)
-        chosen_model = settings.GEMINI_MODEL
-    # Strip the -latest suffix which causes 404 on the Gemini API
-    if chosen_model.endswith("-latest"):
-        chosen_model = chosen_model[:-len("-latest")]
-
-    # A key prefix is not a reliable provider-validity check. The SDK handles
-    # invalid credentials explicitly; when configured, Gemini should be tried
-    # before a paid OpenRouter route.
-    prefer_gemini = bool(key and _gemini_available)
     provider_failures = []
 
     async def _try_gemini() -> Optional[str]:
         if not (key and _gemini_available):
             return None
         client = _get_client(key)
-        fallback_model = "gemini-3.5-flash-lite"
-        models_to_try = [chosen_model]
-        if chosen_model != fallback_model:
-            models_to_try.append(fallback_model)
-
-        for gemini_model in models_to_try:
-            for attempt_number in range(2):
-                attempt = record_llm_attempt("gemini", gemini_model)
-                try:
-                    response = await client.aio.models.generate_content(
-                        model=gemini_model,
-                        contents=prompt,
-                        config=genai_types.GenerateContentConfig(
-                            system_instruction=system_prompt,
-                            temperature=temperature,
-                            max_output_tokens=max_output_tokens,
-                        ),
-                    )
-                    if response and response.text:
-                        complete_llm_attempt(attempt, succeeded=True)
-                        return response.text
-                    logger.warning("Gemini returned an empty response (model=%s).", gemini_model)
-                    complete_llm_attempt(attempt, succeeded=False)
-                except Exception as e:
-                    complete_llm_attempt(attempt, succeeded=False)
-                    provider_failures.append(_provider_error_summary("Gemini", e))
-                    status_code = _gemini_status_code(e)
-                    # If any error occurs on the primary model, fall back to fallback_model
-                    if gemini_model != fallback_model:
-                        logger.warning(
-                            "Gemini model %s failed (%s); falling back to %s.",
-                            gemini_model,
-                            e,
-                            fallback_model,
-                        )
-                        break
-                    if attempt_number == 0 and _is_retryable_gemini_error(e):
-                        status = _gemini_status_code(e)
-                        sleep_seconds = 2.5 if status == 429 else 0.5
-                        logger.warning(
-                            "Gemini transient failure (model=%s, status=%s); backing off %.1fs before retry: %s",
-                            gemini_model,
-                            status,
-                            sleep_seconds,
-                            e,
-                        )
-                        await asyncio.sleep(sleep_seconds)
-                        continue
-                    logger.warning("Gemini failed (model=%s): %s", gemini_model, e)
-                break
+        attempt = record_llm_attempt("gemini", chosen_model)
+        try:
+            response = await client.aio.models.generate_content(
+                model=chosen_model,
+                contents=prompt,
+                config=genai_types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    temperature=temperature,
+                    max_output_tokens=max_output_tokens,
+                ),
+            )
+            if response and response.text:
+                complete_llm_attempt(attempt, succeeded=True)
+                return response.text
+            complete_llm_attempt(attempt, succeeded=False)
+            provider_failures.append(f"Gemini returned an empty response (model={chosen_model}).")
+        except Exception as error:
+            complete_llm_attempt(attempt, succeeded=False)
+            detail = _provider_error_summary("Gemini", error)
+            response_obj = getattr(error, "response", None)
+            retry_after = getattr(response_obj, "headers", {}).get("retry-after")
+            if _gemini_status_code(error) == 429 and retry_after:
+                detail += f"; retry after {retry_after} seconds"
+            provider_failures.append(detail)
+            logger.warning("Gemini request failed (model=%s): %s", chosen_model, detail)
         return None
-
-    # Free models on OpenRouter — zero credits, always available.
-    # Reference: https://openrouter.ai/models?order=newest&supported_parameters=free
-    _OPENROUTER_FREE_FALLBACK_MODELS = [
-        "liquid/lfm-2.5-2.6b:free",
-        "nvidia/nemotron-3.5-lightning:free",
-        "recursive/flint-v1.0:free",
-    ]
 
     async def _try_openrouter_model(or_model: str) -> Optional[str]:
         """Call OpenRouter with a specific model; return content or None."""
@@ -365,50 +461,25 @@ async def call_llm(
     async def _try_openrouter() -> Optional[str]:
         if not settings.OPENROUTER_API_KEY:
             return None
-        if settings.LLM_PROVIDER == "openrouter_free" and not (
+        if settings.LLM_PROVIDER in {"openrouter_free", "auto"} and not (
             settings.OPENROUTER_MODEL == "openrouter/free"
             or settings.OPENROUTER_MODEL.endswith(":free")
         ):
-            raise LLMProvidersUnavailable(
-                "Free-only OpenRouter mode requires model 'openrouter/free' or a model ID ending in ':free'."
-            )
-        # 1. Try the configured model first (may be a paid model)
-        result = await _try_openrouter_model(settings.OPENROUTER_MODEL)
-        if result:
-            return result
-        # 2. Fall through to verified free models (always try active alternatives)
-        for free_model in _OPENROUTER_FREE_FALLBACK_MODELS:
-            if free_model == settings.OPENROUTER_MODEL:
-                continue
-            logger.info("Trying OpenRouter free-fallback model: %s", free_model)
-            result = await _try_openrouter_model(free_model)
-            if result:
-                logger.info("OpenRouter free-fallback succeeded (model=%s).", free_model)
-                return result
-            # Circuit breaker: if connection or DNS failed, do not test remaining remote models
-            if provider_failures and any('Connect' in f or '11001' in f or 'timed out' in f or 'HTTP 404' in f or 'Name or service' in f for f in provider_failures[-1:]):
-                logger.warning("Network unreachable for OpenRouter; breaking free-model retry loop.")
-                break
-        return None
+            if settings.LLM_PROVIDER == "openrouter_free":
+                raise LLMProvidersUnavailable(
+                    "Free-only OpenRouter mode requires model 'openrouter/free' or a model ID ending in ':free'."
+                )
+            provider_failures.append("OpenRouter skipped: auto mode permits only an explicitly free model.")
+            return None
+        return await _try_openrouter_model(settings.OPENROUTER_MODEL)
 
-    # Valid Groq API model IDs (Groq-native format, NOT OpenRouter format).
-    # settings.GROQ_MODEL uses OpenRouter-style IDs (e.g. "qwen/qwen3.8-27b")
-    # which cause HTTP 404 on the Groq API endpoint.  Always use these
-    # hardcoded Groq-native IDs in the auto-fallback chain.
+    # Use only the configured Groq model; do not silently substitute a model.
     _GROQ_FALLBACK_MODELS = [
-        "qwen/qwen3.8-27b",       # Verified 200 OK on Groq
-        "openai/gpt-oss-20b",     # Verified 200 OK on Groq
-        "openai/gpt-oss-120b",    # Verified 200 OK on Groq
+        settings.GROQ_MODEL,
     ]
 
     async def _try_groq_free() -> Optional[str]:
-        """Groq free tier — generous daily quota, works on Render with no credits.
-
-        Sign up at https://console.groq.com/keys and set GROQ_API_KEY in env.
-        Uses hardcoded Groq-native model IDs (not OpenRouter format) to avoid HTTP 404.
-        Handles transient 429 token rate limits with a brief backoff (1.5-3s).
-        Extracts both content and reasoning fields to support all model types.
-        """
+        """Try the configured Groq model, then return control to the provider chain."""
         if not settings.GROQ_API_KEY:
             return None
         for groq_model in _GROQ_FALLBACK_MODELS:
@@ -416,43 +487,33 @@ async def call_llm(
             try:
                 async with httpx.AsyncClient(timeout=14.0) as client:
                     for retry_idx in range(2):
+                        request_payload = {
+                            "model": groq_model,
+                            "messages": [
+                                {"role": "system", "content": system_prompt},
+                                {"role": "user", "content": prompt},
+                            ],
+                            "temperature": temperature,
+                            "max_tokens": max_output_tokens,
+                        }
+                        if response_format is not None:
+                            request_payload["response_format"] = response_format
                         resp = await client.post(
                             "https://api.groq.com/openai/v1/chat/completions",
                             headers={
                                 "Authorization": f"Bearer {settings.GROQ_API_KEY}",
                                 "Content-Type": "application/json",
                             },
-                            json={
-                                "model": groq_model,
-                                "messages": [
-                                    {"role": "system", "content": system_prompt},
-                                    {"role": "user", "content": prompt},
-                                ],
-                                "temperature": temperature,
-                                "max_tokens": max_output_tokens,
-                            },
+                            json=request_payload,
                         )
-                        # Groq rate limit (429) reset is typically 1-3 seconds.
                         if resp.status_code == 429:
-                            if retry_idx == 0:
-                                sleep_secs = 2.0
-                                try:
-                                    hdr = resp.headers.get("retry-after")
-                                    if hdr and float(hdr) > 0:
-                                        sleep_secs = min(float(hdr), 3.0)
-                                except (ValueError, TypeError):
-                                    pass
-                                logger.warning(
-                                    "Groq 429 on model %s; backing off %.1fs before retry...",
-                                    groq_model,
-                                    sleep_secs,
-                                )
-                                await asyncio.sleep(sleep_secs)
-                                continue
-                            else:
-                                complete_llm_attempt(attempt, succeeded=False)
-                                provider_failures.append(f"Groq HTTP 429: rate limit reached (model={groq_model})")
-                                break
+                            complete_llm_attempt(attempt, succeeded=False)
+                            retry_after = resp.headers.get("retry-after")
+                            detail = f"Groq HTTP 429: rate limit reached (model={groq_model})"
+                            if retry_after:
+                                detail += f"; retry after {retry_after} seconds"
+                            provider_failures.append(detail)
+                            return None
 
                         if resp.status_code in (404, 400):
                             complete_llm_attempt(attempt, succeeded=False)
@@ -463,7 +524,9 @@ async def call_llm(
                             break
 
                         resp.raise_for_status()
-                        choice = resp.json().get("choices", [{}])[0]
+                        payload = resp.json()
+                        record_llm_usage(attempt, payload.get("usage"))
+                        choice = payload.get("choices", [{}])[0]
                         msg = choice.get("message", {})
                         content = msg.get("content")
                         reasoning = msg.get("reasoning")
@@ -494,6 +557,15 @@ async def call_llm(
             return result
         detail = "; ".join(dict.fromkeys(provider_failures)) or "No free OpenRouter model responded."
         raise LLMProvidersUnavailable(detail)
+
+    if settings.LLM_PROVIDER == "gemini":
+        result = await _try_gemini()
+        if result:
+            return result
+        detail = "; ".join(dict.fromkeys(provider_failures)) or "Gemini is not configured."
+        raise LLMProvidersUnavailable(
+            f"Explicit Gemini provider failed for model {chosen_model}: {detail}"
+        )
 
     # ── Fallback Chain: Groq → OpenRouter → Gemini → Ollama ──────────────────
     # 1. Groq: Fastest (<1.5s), 14.4k free requests/day, auto 429 backoff retry
@@ -560,6 +632,8 @@ def get_llm_status() -> dict:
     return {
         "provider": provider,
         "model": selected_model,
+        "selection_mode": settings.LLM_PROVIDER,
+        "generation_preflight": "not_performed",
         "gemini_configured": bool(settings.GEMINI_API_KEY and _gemini_available),
         "openrouter_configured": bool(settings.OPENROUTER_API_KEY),
         "ollama_configured": bool(settings.OLLAMA_BASE_URL),

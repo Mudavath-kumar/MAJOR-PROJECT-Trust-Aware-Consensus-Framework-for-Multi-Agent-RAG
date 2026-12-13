@@ -1,6 +1,7 @@
 from typing import Any, Dict, List
 
 from ..agents.schemas import DecisionResult
+from ..rag.relevance import answer_relevance, is_grounded_short_answer
 from .decision import calculate_decision_score, decide_answer_status
 
 
@@ -28,17 +29,19 @@ def _normalize_id(val: Any) -> str:
 
 
 def _match_evidence_ids(candidate_ids: List[Any], retrieved_ids: set[str]) -> List[str]:
-    matched = set()
+    matched: set[str] = set()
     for cand in candidate_ids:
         cand_str = str(cand).strip()
         if cand_str in retrieved_ids:
             matched.add(cand_str)
         else:
             cand_norm = _normalize_id(cand_str)
-            for r_id in retrieved_ids:
-                r_norm = _normalize_id(r_id)
-                if cand_norm and (cand_norm == r_norm or cand_norm in r_norm or r_norm.endswith(cand_norm)):
-                    matched.add(r_id)
+            suffix_matches = [
+                r_id for r_id in retrieved_ids
+                if cand_norm and _normalize_id(r_id).endswith(cand_norm)
+            ]
+            if len(suffix_matches) == 1:
+                matched.add(suffix_matches[0])
     return sorted(matched)
 
 
@@ -54,10 +57,6 @@ def _verified_claims(
         str(chunk.get("chunk_id")) for chunk in retrieved_chunks if chunk.get("chunk_id")
     }
     verification_by_id = {item.get("claim_id"): item for item in verifications}
-    for item in verifications:
-        norm_key = _normalize_id(item.get("claim_id"))
-        if norm_key:
-            verification_by_id[norm_key] = item
 
     critic_unsupported_ids = set(
         map(str, (critic.get("critic") or {}).get("unsupported_claim_ids") or [])
@@ -65,8 +64,8 @@ def _verified_claims(
     verified = []
     for claim in claims:
         cid = claim.get("claim_id")
-        verification = verification_by_id.get(cid) or verification_by_id.get(_normalize_id(cid)) or {}
-        candidate_ids = list(verification.get("evidence_ids") or []) or list(claim.get("evidence_ids") or [])
+        verification = verification_by_id.get(cid) or {}
+        candidate_ids = list(verification.get("evidence_ids") or [])
         evidence_ids = _match_evidence_ids(candidate_ids, retrieved_ids)
         text = claim.get("text")
         
@@ -159,11 +158,19 @@ def compute_multi_agent_consensus(
     trust_assessor: Dict[str, Any] | None = None,
     retrieved_chunks: List[Dict[str, Any]] | None = None,
     threshold: float = 80.0,
+    query: str = "",
 ) -> Dict[str, Any]:
     chunks = retrieved_chunks or []
     retrieval_quality = _retrieval_quality(chunks)
     verified_claims = _verified_claims(researcher, fact_checker, chunks, critic)
     claim_support = _claim_support(researcher, verified_claims)
+    claim_texts = [claim["text"] for claim in verified_claims if claim.get("text")]
+    relevance_score = (
+        answer_relevance(query, " ".join(claim_texts))
+        if query.strip() and claim_texts
+        else (0.0 if query.strip() else None)
+    )
+    off_topic = bool(query.strip() and claim_texts and relevance_score == 0.0)
     citation_coverage = _citation_coverage(researcher, chunks)
     critic_safety = _critic_safety(critic)
     decision_score = calculate_decision_score(
@@ -177,7 +184,7 @@ def compute_multi_agent_consensus(
     has_contradiction = any(
         item.get("label") == "contradicted" for item in (fact_checker.get("verifications") or [])
     )
-    has_grounded_claims = bool(verified_claims) or bool(researcher.get("claim_propositions") and chunks)
+    has_grounded_claims = bool(verified_claims) and not off_topic
     decision = decide_answer_status(
         decision_score,
         threshold_fraction,
@@ -197,8 +204,13 @@ def compute_multi_agent_consensus(
         "partial": "partial",
         "abstain": "failed",
     }[decision.status]
-    abstention_text = decision.abstention_reason or "The evidence did not meet the decision rule."
-    claim_texts = [claim["text"] for claim in verified_claims if claim.get("text")]
+    abstention_text = (
+        "The retrieved claims did not address the user query."
+        if off_topic and not has_contradiction
+        else (decision.abstention_reason or "The evidence did not meet the decision rule.")
+    )
+    detailed_synthesis = " ".join(claim_texts)
+    short_answer = str(researcher.get("short_answer") or "").strip()
     # Researcher raw output is the most readable fallback — it was grounded in the
     # retrieved chunks even if the fact-checker could not verify every claim ID.
     researcher_raw = (researcher.get("raw_output") or "").strip()
@@ -206,12 +218,11 @@ def compute_multi_agent_consensus(
         p for p in (researcher.get("claim_propositions") or []) if isinstance(p, str) and p.strip()
     ]
     if decision.status == "abstain":
-        if researcher_propositions and chunks:
-            synthesis = " ".join(researcher_propositions)
-        else:
-            synthesis = f"I cannot answer reliably: {abstention_text}"
-    elif claim_texts:
-        synthesis = " ".join(claim_texts)
+        synthesis = f"I cannot answer reliably: {abstention_text}"
+    elif decision.status == "answer" and is_grounded_short_answer(short_answer, claim_texts):
+        synthesis = short_answer
+    elif detailed_synthesis:
+        synthesis = detailed_synthesis
     elif researcher_raw:
         # Strip any JSON wrapper if the LLM returned raw JSON instead of prose
         import re as _re
@@ -234,7 +245,7 @@ def compute_multi_agent_consensus(
     evaluation_matrix = {
         "faithfulness": round(claim_support * 100, 1),
         "context_precision": round(retrieval_quality * 100, 1),
-        "answer_relevance": None,
+        "answer_relevance": round(relevance_score * 100, 1) if relevance_score is not None else None,
         "consensus_alignment": round(agreement_ratio * 100, 1),
         "hallucination_risk": hallucination_risk,
         "composite_confidence": round(decision_score * 100, 1),
@@ -266,5 +277,6 @@ def compute_multi_agent_consensus(
         ),
         "conflicts": conflicts,
         "synthesis": synthesis,
+        "detailed_synthesis": detailed_synthesis,
         "evaluation_matrix": evaluation_matrix,
     }

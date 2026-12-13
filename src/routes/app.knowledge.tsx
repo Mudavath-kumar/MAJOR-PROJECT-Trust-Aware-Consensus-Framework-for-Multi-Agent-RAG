@@ -66,7 +66,7 @@ function KnowledgeBase() {
       .then(({ chunks: remoteChunks }) => {
         if (cancelled) return;
         setChunks(
-          remoteChunks.map((chunk: any, index: number) => ({
+          remoteChunks.map((chunk, index) => ({
             id: String(chunk.chunk_id ?? `${selected.id}-${index}`),
             doc: selected.name,
             page: Number(chunk.metadata?.page ?? 1),

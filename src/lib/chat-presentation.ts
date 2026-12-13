@@ -163,3 +163,10 @@ export function formatSourcePage(value: unknown): string {
   const page = finiteNumber(value);
   return page !== null && Number.isInteger(page) && page > 0 ? `Page ${page}` : "Page unavailable";
 }
+
+export function mapChatSourceScope(value: unknown): string[] {
+  if (!Array.isArray(value)) return ["Scope not recorded"];
+
+  const labels = value.map(cleanString).filter((label): label is string => label !== null);
+  return labels.length ? labels : ["Scope not recorded"];
+}

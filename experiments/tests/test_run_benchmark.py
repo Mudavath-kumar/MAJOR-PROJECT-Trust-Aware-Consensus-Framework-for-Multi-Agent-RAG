@@ -163,6 +163,7 @@ def test_failed_run_preserves_completed_predictions_and_failed_query_context(tmp
                     "metadata": {"document_id": manifest["sources"][0]["document_id"]},
                 }
             ],
+            retain_raw_outputs=True,
         )
 
     partial_path = output_dir / "predictions-input.partial.jsonl"
@@ -172,6 +173,8 @@ def test_failed_run_preserves_completed_predictions_and_failed_query_context(tmp
     assert error["completed_prediction_count"] == 1
     assert error["failed_record_id"] == "q-0002"
     assert error["status"] == "error"
+    assert error["run_mode"] == "exploratory"
+    assert error["raw_outputs_retained"] is True
 
 
 def test_run_benchmark_paper_mode_rejects_unreviewed_dataset(tmp_path):
@@ -242,6 +245,135 @@ def test_manifest_records_observed_provider_and_model_attempts(tmp_path):
     assert result["llm_provider_attempts"] == {"gemini": 1, "openrouter": 1}
     assert result["llm_model_attempts"] == {"gemini-test": 1, "openai/test": 1}
     assert result["llm_failed_attempts"] == 1
+
+
+def test_manifest_sums_reported_token_usage_and_counts_unreported_attempts(tmp_path):
+    output_dir = tmp_path / "run"
+    output_dir.mkdir()
+    manifest_path = tmp_path / "corpus.json"
+    manifest_path.write_text("{}", encoding="utf-8")
+    (output_dir / "run-manifest.json").write_text("{}", encoding="utf-8")
+    (output_dir / "predictions-input.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "q1",
+                "llm_attempts": [
+                    {"provider": "groq", "model": "m", "succeeded": True,
+                     "prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+                    {"provider": "groq", "model": "m", "succeeded": True,
+                     "prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60},
+                    {"provider": "groq", "model": "m", "succeeded": False},
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    _augment_manifest(output_dir, manifest_path, paper_mode=False)
+    result = json.loads((output_dir / "run-manifest.json").read_text(encoding="utf-8"))
+
+    assert result["llm_prompt_tokens"] == 150
+    assert result["llm_completion_tokens"] == 30
+    assert result["llm_total_tokens"] == 180
+    assert result["llm_attempts_without_token_usage"] == 1
+
+
+def test_paper_manifest_rejects_successful_fallback_model(tmp_path):
+    output_dir = tmp_path / "run"
+    output_dir.mkdir()
+    manifest_path = tmp_path / "corpus.json"
+    manifest_path.write_text("{}", encoding="utf-8")
+    (output_dir / "run-manifest.json").write_text(
+        json.dumps({"model": "qwen/qwen3.8-27b"}), encoding="utf-8"
+    )
+    (output_dir / "predictions-input.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "q1",
+                "llm_attempts": [
+                    {"provider": "groq", "model": "qwen/qwen3.8-27b", "succeeded": False},
+                    {"provider": "ollama", "model": "qwen2.5-coder:3b", "succeeded": True},
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    _augment_manifest(output_dir, manifest_path, paper_mode=True)
+    result = json.loads((output_dir / "run-manifest.json").read_text(encoding="utf-8"))
+
+    assert result["provider_model_identity_verified"] is False
+    assert result["paper_eligible"] is False
+
+
+def test_paper_manifest_rejects_successful_alternative_provider(tmp_path):
+    output_dir = tmp_path / "run"
+    output_dir.mkdir()
+    manifest_path = tmp_path / "corpus.json"
+    manifest_path.write_text("{}", encoding="utf-8")
+    (output_dir / "run-manifest.json").write_text(
+        json.dumps(
+            {
+                "generation_provider": "groq",
+                "model": "qwen/qwen3.8-27b",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (output_dir / "predictions-input.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "q1",
+                "llm_attempts": [
+                    {"provider": "openrouter", "model": "qwen/qwen3.8-27b", "succeeded": True},
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    _augment_manifest(output_dir, manifest_path, paper_mode=True)
+    result = json.loads((output_dir / "run-manifest.json").read_text(encoding="utf-8"))
+
+    assert result["provider_model_identity_verified"] is False
+    assert result["paper_eligible"] is False
+
+
+def test_paper_manifest_accepts_only_the_configured_provider_and_model(tmp_path):
+    output_dir = tmp_path / "run"
+    output_dir.mkdir()
+    manifest_path = tmp_path / "corpus.json"
+    manifest_path.write_text("{}", encoding="utf-8")
+    (output_dir / "run-manifest.json").write_text(
+        json.dumps(
+            {
+                "generation_provider": "groq",
+                "model": "qwen/qwen3.8-27b",
+            }
+        ),
+        encoding="utf-8",
+    )
+    (output_dir / "predictions-input.jsonl").write_text(
+        json.dumps(
+            {
+                "id": "q1",
+                "llm_attempts": [
+                    {"provider": "groq", "model": "qwen/qwen3.8-27b", "succeeded": True},
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    _augment_manifest(output_dir, manifest_path, paper_mode=True)
+    result = json.loads((output_dir / "run-manifest.json").read_text(encoding="utf-8"))
+
+    assert result["provider_model_identity_verified"] is True
+    assert result["paper_eligible"] is True
 
 
 def test_in_memory_retrieval_respects_query_document_scope():

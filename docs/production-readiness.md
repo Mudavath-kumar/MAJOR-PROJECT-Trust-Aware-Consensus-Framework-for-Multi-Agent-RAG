@@ -3,26 +3,20 @@
 This document records the checks that must be true before calling the deployed
 system production-ready.
 
-## Verified in the source workspace
+## Verification status
 
-- Backend security tests: 9 passing.
-- Backend TypeScript compilation: passing.
-- Frontend tests: 7 passing.
-- Frontend TypeScript compilation: passing.
-- Frontend production build: passing.
-- Deployment contract tests: 3 passing.
-- `git diff --check`: passing.
-- The build output is free of demo documents, fake scores, local ingestion
-  fallbacks, and embedded backend AI paths.
+The test counts in earlier copies of this guide describe an older workspace
+snapshot; they are not evidence that the current revision or deployment passes
+the release gate. This documentation update did not run application tests or
+verify a live deployment. Before release, record the tested Git revision,
+commands, full outputs, and any remaining failures for backend tests and
+typecheck, frontend tests and build, AI-service tests, and the deployment
+contract checks.
 
-The frontend lint command currently reports warnings from generated/shared UI
-components and broad `any` response types. These warnings do not block the
-build, but they should be reduced in a separate UI typing cleanup rather than
-mixed into deployment repair.
-
-The Python interpreter is not installed on the current Windows host, so the
-FastAPI test and compile commands must run in the AI service container or a
-Python 3.11 environment before release.
+The local AI-service environment is available at
+`ai-service/.venv/Scripts/python.exe` and reports Python 3.12.14. Use the
+repository's configured environment rather than assuming Python is absent or
+requiring an unpinned interpreter from elsewhere.
 
 ## Deployment contract
 
@@ -51,6 +45,7 @@ secret managers:
 MONGODB_URI
 GEMINI_API_KEY
 OPENROUTER_API_KEY
+GROQ_API_KEY
 TAVILY_API_KEY
 AI_SERVICE_TOKEN
 SETTINGS_ENCRYPTION_KEY
@@ -67,8 +62,17 @@ VITE_API_URL
 VITE_CLERK_PUBLISHABLE_KEY
 ```
 
-`GEMINI_API_KEY` is required for document embeddings. OpenRouter is the LLM
-fallback. Tavily is optional only when external verification is disabled.
+`GEMINI_API_KEY` is required for the configured Gemini document embeddings.
+The Render blueprint declares Groq, OpenRouter, and Gemini generation
+credentials and sets `LLM_PROVIDER=auto`; the router's provider selection is
+controlled by that setting and the available credentials. Do not describe
+OpenRouter as the sole LLM fallback. The production `auto` setting does not
+pin a benchmark provider. For reproducible research, use the variant configs'
+explicit provider/model, disable fallback to any other provider, and verify
+the recorded provider/model for every successful prediction. Tavily is needed
+only when external verification is enabled; its request receives the search
+query, while retrieved corpus context and returned search results are sent to
+the verifier LLM.
 
 ## Live verification gate
 

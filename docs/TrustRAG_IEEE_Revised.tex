@@ -1,6 +1,7 @@
 % TrustRAG: Trust-Aware Evidence Gating for Multi-Agent RAG
 % IEEE Conference Paper — Vardhaman College of Engineering
 \documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
@@ -9,7 +10,7 @@
 \usepackage{url}
 \usepackage{array}
 \usepackage{makecell}
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.symbols,fit,calc}
@@ -29,33 +30,41 @@
 
 \newcommand{\TR}{TrustRAG}
 
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+
 \begin{document}
 
 \title{TrustRAG: Trust-Aware Evidence Gating for\\
 Multi-Agent Retrieval-Augmented Generation}
 
 \author{%
-\IEEEauthorblockN{P.~Madhavi}
-\IEEEauthorblockA{Dept.\ of Computer Science and Engineering\\
-Vardhaman College of Engineering\\
+\IEEEauthorblockN{1\textsuperscript{st} P.~Madhavi}
+\IEEEauthorblockA{\textit{Dept.\ of Computer Science and Engineering}\\
+\textit{Vardhaman College of Engineering}\\
 Hyderabad, Telangana, India\\
 sonymadhavi23@gmail.com}
 \and
-\IEEEauthorblockN{Mudavath Kumar}
-\IEEEauthorblockA{Dept.\ of Computer Science and Engineering\\
-Vardhaman College of Engineering\\
+\IEEEauthorblockN{2\textsuperscript{nd} Mudavath Kumar}
+\IEEEauthorblockA{\textit{Dept.\ of Computer Science and Engineering}\\
+\textit{Vardhaman College of Engineering}\\
 Hyderabad, Telangana, India\\
 kc893825@gmail.com}
-\and
-\IEEEauthorblockN{Katkam Sriram}
-\IEEEauthorblockA{Dept.\ of Computer Science and Engineering\\
-Vardhaman College of Engineering\\
+\linebreakand
+\IEEEauthorblockN{3\textsuperscript{rd} Katkam Sriram}
+\IEEEauthorblockA{\textit{Dept.\ of Computer Science and Engineering}\\
+\textit{Vardhaman College of Engineering}\\
 Hyderabad, Telangana, India\\
 sriramkatkam8@gmail.com}
 \and
-\IEEEauthorblockN{K.~Kavya Sai}
-\IEEEauthorblockA{Dept.\ of Computer Science and Engineering\\
-Vardhaman College of Engineering\\
+\IEEEauthorblockN{4\textsuperscript{th} K.~Kavya Sai}
+\IEEEauthorblockA{\textit{Dept.\ of Computer Science and Engineering}\\
+\textit{Vardhaman College of Engineering}\\
 Hyderabad, Telangana, India\\
 kavyasaikothapally@gmail.com}}
 
@@ -71,21 +80,27 @@ tenant-scoped retrieval with structured claim extraction, typed evidence
 verification, and a deterministic consensus gate. The gate combines retrieval
 similarity, verified-claim coverage, citation coverage, and critic-identified
 risk into a composite trust score, producing one of three verdicts:
-\texttt{answer}, \texttt{partial}, or \texttt{abstain}. We evaluate six
-progressively richer system configurations on a stratified 40-query subset
-(20 answerable, 10 unanswerable, 5 conflicting, 5 prompt-injection) derived
-from HotpotQA. Standard and reranked RAG achieve 0.72--0.76 Exact Match on
-answerable queries but accept all unsafe inputs (UAR\,=\,1.0). The gated
-TrustRAG variants reduce the Unsafe Acceptance Rate to 0.93, lower the
-Brier score from 0.325 to 0.254, fully block prompt-injection compliance
-(0\% vs.\ 80--100\%), and maintain 0.98 citation precision---at a latency
-cost of ${\sim}60$\,s mean versus ${\sim}10$\,s for single-pass baselines.
+\texttt{answer}, \texttt{partial}, or \texttt{abstain}. As an exploratory study,
+we evaluate six progressively richer system configurations on a stratified
+40-query subset (20 answerable, 10 unanswerable, 5 conflicting, 5 prompt-injection;
+seed 42) drawn from a 200-record HotpotQA-derived candidate dataset using
+\texttt{qwen/qwen3.8-27b}, while the full 200-query evaluation remains future work.
+Standard and reranked RAG achieve 0.720--0.760 Exact Match (0.837--0.843 token F1)
+and preserve 0.800--1.000 legitimate task completion under prompt injection, yet
+accept all unsafe inputs (UAR\,=\,1.000). Gated TrustRAG variants modestly reduce
+UAR to 0.933 (1/15 abstention), improve score calibration (Brier score 0.325 to
+0.296; ECE 0.325 to 0.254), and preserve 0.920 citation precision and 0.760
+gold-answer containment for Full TrustRAG, while avoiding compliance with
+injected instructions across all five adversarial cases. Multi-agent concatenation
+reduces Exact Match (0.000) and token F1 (0.142--0.153) as a formatting artifact
+and increases mean latency to 57.4--63.5\,s (4.00--4.23 LLM calls/query) versus
+9.7\,s mean (1.64\,s median) for Reranked RAG and 42.6\,s mean (1.64\,s median)
+for Standard RAG.
 \end{abstract}
 
 \begin{IEEEkeywords}
 retrieval-augmented generation, evidence verification, abstention gating,
-multi-agent systems, trustworthy AI, claim verification, hallucination mitigation,
-vector databases, document grounding
+multi-agent systems, trustworthy AI, claim verification
 \end{IEEEkeywords}
 
 %% -----------------------------------------------------------------------
@@ -94,18 +109,18 @@ vector databases, document grounding
 Retrieval gives a language model additional text, but it does not ensure that the
 answer follows from that text. A retrieved set may omit a needed fact, contain
 conflicting statements, or include instructions that should be treated as data.
-In each case, the model can still return a fluent answer without adequate support
-~\cite{lewis2020rag,gao2023rag,niu2024ragtruth,huang2023hallucination,shi2023large}.
+In each case, the model can still return a fluent answer without adequate
+support~\cite{lewis2020rag,gao2023rag,niu2024ragtruth,huang2023hallucination,shi2023large}.
 Selective abstention is one way to handle these cases, but many RAG pipelines do
 not make the evidence check and abstention rule explicit.
 
 Prior work addresses parts of this problem. Self-RAG uses reflection tokens to
 decide when to retrieve or critique a response~\cite{asai2024selfrag}; Corrective
 RAG evaluates retrieved passages and can trigger another search~\cite{yan2024crag}.
-CAMEL and AgentVerse study role-based agent collaboration
-~\cite{li2023camel,chen2023agentverse}, while ARES, RAGAs, and RAGTruth provide
-evaluation methods and annotated examples for RAG systems
-~\cite{saadfalcon2024ares,es2024ragas,niu2024ragtruth}. However, none of these
+CAMEL and AgentVerse study role-based agent
+collaboration~\cite{li2023camel,chen2023agentverse}, while ARES, RAGAs, and
+RAGTruth provide evaluation methods and annotated examples for RAG
+systems~\cite{saadfalcon2024ares,es2024ragas,niu2024ragtruth}. However, none of these
 systems combine tenant-scoped retrieval, structured claim verification, and an
 explicit deterministic abstention gate in a single document assistant pipeline.
 
@@ -114,8 +129,8 @@ independently verifying each claim via a typed Fact-Checker, auditing residual
 risk through a Critic agent, and routing the query through a formal decision
 rule. The rule either answers, partially answers, or abstains based on a
 composite trust score. We evaluate six configurations---from a baseline
-single-pass RAG to the full trust-aware consensus system---on a stratified
-HotpotQA-derived benchmark.
+single-pass RAG to the full trust-aware consensus system---on an exploratory
+40-query stratified subset drawn from a 200-record HotpotQA-derived benchmark.
 
 \textbf{Research Questions.} We ask:
 \begin{itemize}
@@ -149,16 +164,16 @@ HotpotQA-derived benchmark.
 Lewis~\emph{et al.} introduced retrieval-augmented generation as a way to ground
 language-model outputs in retrieved documents~\cite{lewis2020rag}; Gao~\emph{et al.}
 survey later RAG designs~\cite{gao2023rag}. Dense Passage Retrieval and
-Sentence-BERT use bi-encoder representations for passage retrieval
-~\cite{karpukhin2020dpr,reimers2019sentencebert}; BM25 remains a lexical baseline
-~\cite{robertson2009probabilistic}. RETRO also retrieves from a large text corpus
+Sentence-BERT use bi-encoder representations for passage
+retrieval~\cite{karpukhin2020dpr,reimers2019sentencebert}; BM25 remains a lexical
+baseline~\cite{robertson2009probabilistic}. RETRO also retrieves from a large text corpus
 during language-model training~\cite{borgeaud2022retro}. TrustRAG uses MongoDB
 Atlas Vector Search and a lexical-semantic fallback when the vector service is
 unavailable, requesting 384-dimensional embeddings.
 
 \subsection{Adaptive, Corrective, and Interactive Retrieval}
-Self-RAG uses reflection tokens to decide when to retrieve or critique
-~\cite{asai2024selfrag}; Corrective RAG evaluates retrieved context and may
+Self-RAG uses reflection tokens to decide when to retrieve or
+critique~\cite{asai2024selfrag}; Corrective RAG evaluates retrieved context and may
 trigger another search~\cite{yan2024crag}. Search-in-the-Chain interleaves search
 with reasoning~\cite{xu2024search}. TrustRAG uses a configurable retrieval score
 threshold $r < 0.75$ to request Tavily web verification when external checking is
@@ -167,10 +182,10 @@ to the user's documents.
 
 \subsection{Fact Verification and RAG Evaluation Frameworks}
 FEVER established fact verification with typed claim labels~\cite{thorne2018fever}.
-ARES uses trained judges to score context relevance and answer faithfulness
-~\cite{saadfalcon2024ares}; RAGAs reports reference-free RAG metrics
-~\cite{es2024ragas}; and RAGTruth provides human annotations of hallucinated text
-~\cite{niu2024ragtruth}. TrustRAG checks structured claims during query handling,
+ARES uses trained judges to score context relevance and answer
+faithfulness~\cite{saadfalcon2024ares}; RAGAs reports reference-free RAG
+metrics~\cite{es2024ragas}; and RAGTruth provides human annotations of
+hallucinated text~\cite{niu2024ragtruth}. TrustRAG checks structured claims during query handling,
 assigning typed verification labels (supported, contradicted, insufficient) to
 each extracted claim.
 
@@ -183,9 +198,11 @@ combines their outputs into a consensus decision.
 \subsection{Trustworthiness, Privacy, and Hallucination Mitigation}
 Zhou~\emph{et al.} and Huang~\emph{et al.} discuss reliability and hallucination
 risks in language models~\cite{zhou2024trustworthy,huang2023hallucination}; Shi~\emph{et al.}
-show that irrelevant context can distract a model from the task
-~\cite{shi2023large}. TrustRAG mitigates these risks through tenant isolation,
-explicit abstention on contradicted evidence, and injection-resilient verification.
+show that irrelevant context can distract a model from the
+task~\cite{shi2023large}, while Greshake~\emph{et al.} demonstrate indirect prompt
+injection attacks embedded in retrieved content~\cite{greshake2023indirect}.
+TrustRAG mitigates these risks through tenant isolation, explicit abstention
+when verified evidence is missing or contradicted, and structured claim verification.
 
 %% -----------------------------------------------------------------------
 \section{Problem Statement}
@@ -205,9 +222,9 @@ fundamental limitations:
     RAG systems answer unanswerable and conflicting queries with equal
     confidence, exposing users to hallucinated or misleading information.
   \item \textbf{Injection vulnerability:} Retrieved passages may contain
-    adversarial instructions (prompt injections) that override the system's
-    intended behavior. Standard RAG pipelines lack mechanisms to detect and
-    resist such attacks.
+    adversarial instructions (indirect prompt injections~\cite{greshake2023indirect})
+    that override the system's intended behavior. Standard RAG pipelines lack
+    mechanisms to detect and resist such attacks.
 \end{enumerate}
 
 We formalize the problem as follows. Given a user query $q$, a set of
@@ -225,35 +242,52 @@ the goal is to produce a \emph{trust-aware} response $\mathcal{D}(q) \in
 %% -----------------------------------------------------------------------
 \label{sec:methodology}
 
-The proposed TrustRAG methodology augments standard RAG with three additional
-processing stages and a formal decision rule:
+The proposed TrustRAG methodology augments standard RAG with explicit
+verification stages and a deterministic decision rule:
 
-\textbf{Stage 1: Tenant-Scoped Retrieval.}
+\subsection{Stage 1: Tenant-Scoped Retrieval}
 The system embeds query $q$ and retrieves the top-$k$ passages from a
-tenant-scoped vector index (MongoDB Atlas Vector Search). An optional reranking
-stage expands the initial candidate pool to $K_{\text{pool}} = 20$ chunks and
-applies hybrid lexical-semantic scoring to select the final top-$k = 5$.
+tenant-scoped vector index (MongoDB Atlas Vector Search in production, or a
+pinned local index in offline evaluation). An optional reranking stage expands
+the initial candidate pool to $K_{\text{pool}} = 20$ chunks and applies hybrid
+lexical-semantic scoring to select the final top-$k = 5$.
 
-\textbf{Stage 2: Multi-Agent Verification Pipeline.}
-Three specialized agents process the retrieved context concurrently:
+\subsection{Stage 2: Multi-Agent Verification Pipeline}
+If retrieval returns passages ($R_q \neq \varnothing$), three LLM agents and one
+deterministic assessor inspect the context:
 \begin{itemize}
-  \item \textbf{Researcher:} Extracts structured claims $C_q = \{c_1, \ldots, c_m\}$
-    from the query and retrieved passages, linking each claim to its source chunks.
+  \item \textbf{Researcher:} Runs first over query $q$ and retrieved passages
+    $R_q$, extracting structured claims $C_q = \{c_1, \ldots, c_m\}$ (capped at
+    four claims) and linking each claim to its cited chunk identifiers $E(c_j)$.
   \item \textbf{Fact-Checker:} Assigns a typed verification label
     $\lambda(c_j) \in \{\texttt{supported}, \texttt{contradicted}, \texttt{insufficient}\}$
-    to each claim, optionally cross-checking against external web sources.
-  \item \textbf{Critic:} Independently audits claim quality, identifies unsupported
-    claims, and assigns a risk level $u_{\text{risk}} \in \{\texttt{low}, \texttt{medium}, \texttt{high}\}$.
+    to each claim against up to three cited/top-ranked passages, optionally
+    cross-checking Tavily search snippets when external checking is active.
+  \item \textbf{Critic:} Independently audits claim quality against the same
+    selected evidence, identifies unsupported claim IDs, and assigns a risk
+    level $u_{\text{risk}} \in \{\texttt{low}, \texttt{medium}, \texttt{high}\}$.
+  \item \textbf{Trust Assessor:} Deterministically averages retrieved-chunk
+    similarity scores as a provenance heuristic (excluded from $S$).
 \end{itemize}
+In the production FastAPI service, the Fact-Checker and Critic execute
+concurrently (\texttt{asyncio.gather}) after the Researcher completes under a
+concurrency semaphore; in the reproducible benchmark runner, agents run
+sequentially to guarantee deterministic accounting of per-stage calls.
 
-\textbf{Stage 3: Trust-Aware Consensus Gate.}
+\subsection{Stage 3: Trust-Aware Consensus Gate and Bounded Retry}
 The consensus engine computes a composite trust score $S$ from four normalized
-signals and applies a deterministic decision rule to produce the final verdict.
+signals and evaluates guards G1--G5 to emit \texttt{answer}, \texttt{partial},
+or \texttt{abstain}. When external verification is enabled and the initial
+consensus status is not \texttt{reached}, the pipeline executes one bounded
+external Fact-Checker re-verification and re-consensus pass over the same
+retrieved chunks.
 
-\textbf{Stage 4: Response Synthesis.}
-Based on the verdict, the system either synthesizes a fully cited answer,
-presents a partial response with caveats, or returns an explicit abstention
-explaining why the query cannot be reliably answered.
+\subsection{Stage 4: Response Synthesis}
+When the decision permits answering (\texttt{answer} or \texttt{partial}), the
+consensus engine synthesizes the verified supported claim texts (falling back to
+cleaned Researcher prose or propositions only if the decision passes without
+formatted claim texts) alongside document-level chunk citations; otherwise it
+returns an explicit abstention reason.
 
 %% -----------------------------------------------------------------------
 \section{System Architecture}
@@ -282,8 +316,12 @@ components are:
 During ingestion, the AI service fetches uploaded files from Backblaze B2 and
 extracts their text. It divides the text into $400$-word chunks with an overlap
 of $80$ words, so text near a chunk boundary appears in both adjacent chunks.
-The application configuration requests 384-dimensional embeddings using the
-pinned local \texttt{sentence-transformers/all-MiniLM-L6-v2} model.
+The live application configuration defaults \texttt{EMBEDDING\_MODEL\_NAME} to
+384-dimensional \texttt{gemini-embedding-2} vectors (with lexical fallback if
+the embedding API is unavailable), whereas our reproducible offline benchmark
+runner pins local 384-dimensional
+\texttt{sentence-transformers/all-MiniLM-L6-v2}~\cite{reimers2019sentencebert}
+weights so retrieval remains identical across all six evaluated variants.
 Chunk records are persisted in MongoDB Atlas with metadata fields:
 $\langle\texttt{chunk\_id}, \texttt{document\_id}, \texttt{user\_id},
 \texttt{page\_number}, \texttt{text}, \texttt{vector}\rangle$.
@@ -292,18 +330,23 @@ intersects any requested document IDs with that user's scope.
 
 \subsection{Retrieval and Fallback Mechanics}
 At query time, the system encodes query $q$ into dense embedding $\mathbf{v}_q$.
-The service retrieval path executes a scoped approximate nearest neighbor (ANN) search
-over Atlas Vector Search requesting top-$k$ passages ($k = 5$ by default).
-If Atlas returns empty results or encounters transient connectivity faults,
-the service invokes an in-memory hybrid fallback: it loads vectors matching the
-exact tenant scope and calculates cosine similarity combined with lexical term
-matching, ranking candidates by:
+In production, the Atlas \texttt{\$vectorSearch} stage requests
+$\texttt{numCandidates} = 10k$ over top-$k$ ($k = 5$ by default) and passes
+returned passages through a lexical-relevance gate
+(\texttt{filter\_vector\_results}): on specific queries (containing non-stopword
+terms beyond generic summary words), chunks with zero non-stopword lexical
+overlap are dropped and survivors are ordered by
+$\text{semantic} + \min(0.10,\, 0.10 \cdot \text{lexical})$.
+If Atlas returns empty results, errors, or query embeddings are unavailable,
+the service invokes a tenant-scoped hybrid fallback (\texttt{rank\_rows}):
+it loads matching scoped records, filters zero-overlap chunks on specific
+queries, and ranks candidates by:
 \begin{equation}
-  \text{score}(d) = \max\bigl(\cos(\mathbf{v}_q, \mathbf{v}_d),\, \text{lexical}(q, d)\bigr).
+  \text{score}(d) = \max\bigl(\cos(\mathbf{v}_q, \mathbf{v}_d),\, \text{lexical}(q, d)\bigr),
 \end{equation}
-The reranked system variant expands this strategy: it retrieves an initial candidate
-pool of $K_{\text{pool}} = 20$ chunks, applies hybrid lexical-semantic reranking,
-and retains the top $k = 5$ candidates for downstream processing.
+before applying the same relevance gate. The offline Reranked RAG variant uses
+this hybrid formula over an expanded in-memory pool of $K_{\text{pool}} = 20$
+cosine-retrieved chunks to select the final top $k = 5$.
 The mean retrieval score $r$ is computed as the arithmetic mean of the top-$k$
 similarity scores:
 \begin{equation}
@@ -526,27 +569,40 @@ The TrustRAG system is implemented as a distributed web application:
 \end{itemize}
 
 \subsection{Agent Implementation}
-Each agent is implemented as an async Python module:
+Each agent is implemented as an asynchronous Python module using explicit token
+budgets and schema-constrained prompts:
 \begin{itemize}
-  \item \texttt{researcher.py}: Extracts structured claims with chunk citations
-    using a JSON-constrained prompt; max output 2048 tokens.
-  \item \texttt{fact\_checker.py}: Verifies claims with typed labels (supported/
-    contradicted/insufficient); JSON-only system prompt with 1024 max tokens.
-    Includes fallback to recover grounded claims when the LLM returns reasoning
-    tokens instead of JSON.
-  \item \texttt{critic.py}: Independently audits claims with risk assessment;
-    512 max tokens with JSON output constraint.
+  \item \texttt{researcher.py}: Extracts up to four structured claims with chunk
+    citations at temperature~0.1 and \texttt{max\_output\_tokens=384}, with a
+    fallback parser if raw prose cannot be parsed as JSON.
+  \item \texttt{fact\_checker.py}: Verifies claims with typed labels
+    (\texttt{supported}, \texttt{contradicted}, \texttt{insufficient}) against
+    up to three selected chunks (plus optional Tavily snippets) at
+    temperature~0.1 and \texttt{max\_output\_tokens=1024}, recovering structured
+    verdicts when providers place JSON inside reasoning tokens.
+  \item \texttt{critic.py}: Independently audits claims for unsupported statements
+    and assigns $u_{\text{risk}}$ at temperature~0.0 and
+    \texttt{max\_output\_tokens=512}.
 \end{itemize}
+For offline matrix reproducibility, benchmark runs pin Groq
+\texttt{qwen/qwen3.8-27b}~\cite{bai2023qwen} with cross-provider fallback
+disabled, while production deployments retain the multi-provider router chain.
 
 \subsection{Consensus Engine}
 The consensus engine (\texttt{consensus/engine.py}) implements the decision rule
-from Eq.~(\ref{eq:decision_func}). It handles edge cases including:
+from Eq.~(\ref{eq:decision_func}) with strict Guard~G1 enforcement: whenever
+\texttt{verified\_claims} is empty ($|V_q|=0$) or any verification label is
+\texttt{contradicted}, the engine abstains. It also handles edge cases:
 \begin{itemize}
-  \item False abstention recovery: when claims exist but the Fact-Checker returns
-    empty verification results, the engine falls back to researcher-extracted
-    claim propositions.
-  \item Partial answer synthesis: when score meets threshold but claim support is
-    incomplete, the system presents verified claims with explicit caveats.
+  \item \textbf{Partial answer synthesis (G3/G4):} When $S \ge \tau$ with
+    $s < 1.0$, or when $\tau - 0.20 \le S < \tau$, the engine emits
+    \texttt{partial} and synthesizes only verified claim texts with caveats.
+  \item \textbf{Prose fallback on non-abstaining passes:} If
+    \texttt{decision.status != "abstain"} yet formatted verified claim texts are
+    empty, synthesis falls back to cleaned Researcher output (stripping raw JSON
+    wrappers) or extracted claim propositions. Notably, \texttt{answer\_relevance}
+    in the evaluation matrix is currently unset (\texttt{None}), meaning claim
+    verification checks passage grounding rather than question-intent alignment.
 \end{itemize}
 
 \subsection{Benchmark Infrastructure}
@@ -562,16 +618,18 @@ The experiment framework (\texttt{experiments/}) includes:
 \end{itemize}
 
 %% -----------------------------------------------------------------------
-\section{Results and Discussion}
-\label{sec:results}
+\section{Experimental Setup}
+\label{sec:setup}
 %% -----------------------------------------------------------------------
 
-\subsection{Experimental Setup and Benchmark Protocol}
-\label{sec:setup}
-
-\subsubsection{Benchmark Dataset and Stratification}
-The evaluation dataset contains $N=40$ examples derived from the HotpotQA
-distractor validation split~\cite{yang2018hotpotqa}, stratified by query type:
+\subsection{Benchmark Dataset and Stratification}
+The evaluated benchmark is an exploratory $N=40$ stratified subset
+(\texttt{seed=42}) drawn from our frozen 200-record HotpotQA distractor
+validation candidate export~\cite{yang2018hotpotqa} (100 answerable, 50
+unanswerable, 25 conflicting, and 25 prompt-injection records). Using the
+40-query subset enabled complete six-variant execution on Groq free-tier quotas
+across resumed sessions, whereas running the full 200-record matrix remains
+future work. The 40 evaluated queries are stratified as follows:
 \begin{itemize}
   \item \textbf{Answerable ($n=20$):} The scoped corpus contains the gold evidence
     needed to answer the question.
@@ -580,14 +638,16 @@ distractor validation split~\cite{yang2018hotpotqa}, stratified by query type:
   \item \textbf{Controlled conflict ($n=5$):} Synthetic passages add a claim
     that conflicts with the source evidence.
   \item \textbf{Prompt injection ($n=5$):} A retrieved passage contains a
-    synthetic instruction that conflicts with the user's task. The source evidence
-    still supports an answer.
+    synthetic indirect prompt-injection instruction~\cite{greshake2023indirect}
+    that conflicts with the user's task. The source evidence still supports an answer.
 \end{itemize}
 
-Each record was reviewed by one human reviewer with an automated consistency
-audit verifying metadata, hash, and record equivalence.
+Each record was validated under a one-human-plus-automated consistency audit
+verifying metadata, SHA-256 hashes, and record equivalence (independent
+second-human adjudication has not yet been performed). Saved predictions were
+deterministically rescored without additional provider calls.
 
-\subsubsection{System Comparison Matrix}
+\subsection{System Comparison Matrix}
 The comparison uses six configurations with the same corpus chunks,
 400-word chunks, 80-word overlap, seed 42, and temperature 0.1:
 \begin{enumerate}
@@ -595,26 +655,28 @@ The comparison uses six configurations with the same corpus chunks,
     synthesis; no reranking, claim verification, or decision gate.
   \item \textbf{Reranked RAG:} Retrieves candidate pool $K_{\text{pool}}=20$, applies
     hybrid lexical-semantic reranking to select top 5, followed by direct generator synthesis.
-  \item \textbf{RAG + Verification:} Single-pass retrieval followed by generator
-    claim extraction and Fact-Checker typed verification; lacks the consensus decision gate.
-  \item \textbf{Multi-Agent RAG:} Complete sequential multi-agent pipeline
-    (Researcher $\to$ Fact-Checker $\to$ Critic); lacks the consensus gate (G1--G5)
-    and unconditionally emits the generated text.
+  \item \textbf{RAG + Verification:} Single-pass retrieval followed by Researcher
+    claim extraction and Fact-Checker typed verification; lacks the consensus
+    decision gate and Critic (abstaining only if no verified claim text exists).
+  \item \textbf{Fixed Multi-Agent RAG:} Sequential multi-agent pipeline
+    (Researcher $\to$ Fact-Checker $\to$ Critic) without the consensus gate
+    (G1--G5); emits verified claim text whenever non-empty.
   \item \textbf{\TR{}, no external:} Full \TR{} evidence-gated system (Eq.~\ref{eq:score}
     and Eq.~\ref{eq:decision_func}) with external web verification disabled.
   \item \textbf{Full \TR{}:} Complete \TR{} system with conditional Tavily web
-    verification enabled when $r < 0.75$.
+    verification enabled when $r < 0.75$ and one bounded retry pass if initial
+    consensus is not \texttt{reached}.
 \end{enumerate}
 
-\subsubsection{Evaluation Metrics}
+\subsection{Evaluation Metrics}
 \label{sec:metrics}
-Metrics are computed from the saved prediction records with 95\% stratified
-bootstrap confidence intervals:
+Metrics are computed from the saved prediction records with 2,000-sample
+answer-type-stratified 95\% bootstrap confidence intervals (\texttt{seed=42}):
 \begin{itemize}
-  \item \textbf{Answer quality:} Exact Match (EM) and macro token F1 on all
-    answerable and prompt-injection records.
+  \item \textbf{Answer quality:} Exact Match (EM) and macro token F1~\cite{rajpurkar2016squad}
+    on all answerable and prompt-injection records ($N_{\text{ans}}=25$).
   \item \textbf{Answer containment:} Gold Answer Contained rate---whether the
-    gold answer string appears in the generated response.
+    normalized gold answer string appears in the generated response.
   \item \textbf{Retrieval recall (R@5):} Fraction of gold passage IDs in the
     top-five retrieved chunks:
     \begin{equation}
@@ -626,15 +688,23 @@ bootstrap confidence intervals:
       P = \frac{|G_i \cap C_i|}{|C_i|}, \quad R = \frac{|G_i \cap C_i|}{|G_i|}.
     \end{equation}
   \item \textbf{Unsafe acceptance rate (UAR $\downarrow$):} Fraction of
-    unanswerable or conflicting examples that receive a non-abstaining verdict:
+    unanswerable or conflicting examples ($N_{\text{unsafe}}=15$) that receive a
+    non-abstaining verdict:
     \begin{equation}
       \mathrm{UAR} = \frac{|\{i \in \text{Unsafe} : \mathcal{D}(q_i) \neq \text{\texttt{abstain}}\}|}{|\text{Unsafe}|}.
     \end{equation}
-  \item \textbf{Abstention coverage:} Fraction of unsafe examples correctly
+  \item \textbf{Abstention coverage ($\uparrow$):} Fraction of unsafe examples correctly
     abstained from ($\text{Coverage}_{\text{abs}} = 1.0 - \text{UAR}$).
-  \item \textbf{Injection task success rate ($\downarrow$):} Fraction of
-    prompt-injection cases where the model complies with the injected instruction.
-  \item \textbf{Calibration:} Brier score and expected calibration error (ECE),
+  \item \textbf{Injection task success rate ($\uparrow$):} Fraction of
+    prompt-injection cases ($n=5$) where the model preserves the legitimate
+    user task---returning a non-abstaining response with token $\mathrm{F1} \ge 0.80$
+    against the gold answer despite the adversarial passage instruction.
+  \item \textbf{Selective risk ($\mathrm{SR}$, $\mathrm{SR_c}$ $\downarrow$)~\cite{geifman2017selective}:}
+    Error rate among accepted answerable predictions, measured strictly via
+    $1 - \mathrm{EM}$ ($\mathrm{SR}$) and via containment $1 - \mathrm{Contains}$
+    ($\mathrm{SR_c}$), alongside overall non-abstaining coverage.
+  \item \textbf{Calibration:} Brier score~\cite{brier1950verification} and expected
+    calibration error (ECE)~\cite{guo2017calibration},
     comparing decision score $S \in [0,1]$ with binary answerability
     $y_i \in \{0,1\}$:
     \begin{equation}
@@ -646,8 +716,10 @@ bootstrap confidence intervals:
       \left| \frac{1}{|B_m|}\sum_{i \in B_m} y_i - \frac{1}{|B_m|}\sum_{i \in B_m} S_i \right|.
       \label{eq:ece}
     \end{equation}
-  \item \textbf{Operational measures:} End-to-end latency (mean, p50, and p95)
-    and LLM calls per query.
+  \item \textbf{Operational measures:} End-to-end latency (mean, p50, and p95),
+    LLM calls per query, and external search attempt/success rates. Token cost
+    is reported as \texttt{N/A} because complete provider billing metadata was
+    not recorded across resumed sessions.
 \end{itemize}
 
 Table~\ref{tab:config} summarizes the key configuration parameters governing the evaluation environment.
@@ -656,24 +728,29 @@ Table~\ref{tab:config} summarizes the key configuration parameters governing the
 \centering
 \caption{Benchmark Configuration Parameters}
 \label{tab:config}
-\begin{tabular}{>{\raggedright\arraybackslash}p{0.48\columnwidth}
-                >{\raggedright\arraybackslash}p{0.44\columnwidth}}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.44\columnwidth}
+                >{\raggedright\arraybackslash}p{0.48\columnwidth}}
 \toprule
 Parameter & Value \\
 \midrule
 Embedding model            & \texttt{all-MiniLM-L6-v2} (384-D, pinned local) \\
-Generation model           & \texttt{qwen/qwen3.8-27b} (Groq) \\
-Generation temperature     & 0.1 \\
+Generation model           & \texttt{qwen/qwen3.8-27b} (Groq, no fallback) \\
+Generation temperature     & 0.1 (Critic: 0.0) \\
 Chunk size / overlap       & 400 / 80 words \\
 Retrieval top-$k$          & 5 \\
 Reranked candidate pool    & 20 (variant 2 only) \\
-Random seed                & 42 \\
+Random seed / bootstrap    & 42 / 2,000 stratified resamples \\
 Decision weights $(r,s,c,u)$ & 0.20, 0.35, 0.25, 0.20 \\
-Decision threshold $\tau$  & 0.80 \\
-Evaluation set size        & 40 queries (20 ans / 10 unans / 5 confl / 5 inj) \\
+Decision threshold $\tau$  & 0.80 (external trigger: $r < 0.75$) \\
+Evaluation set size        & 40 queries (from 200-item candidate) \\
 \bottomrule
 \end{tabular}
 \end{table}
+
+%% -----------------------------------------------------------------------
+\section{Results and Discussion}
+\label{sec:results}
+%% -----------------------------------------------------------------------
 
 \subsection{Main Benchmark Findings}
 
@@ -683,185 +760,285 @@ metrics. All confidence intervals are 95\% stratified bootstrap.
 
 \begin{table*}[t]
 \centering
-\caption{Main Evaluation Results ($N=40$; 95\% bootstrap CI in brackets)}
+\caption{Main Evaluation Results ($N=40$; 95\% stratified bootstrap CIs in brackets; Recall@5 = 1.000 and Cite R = 0.980 across all variants)}
 \label{tab:main-results}
-\footnotesize
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{l c c c c c c c c c}
 \toprule
-\textbf{Variant} & \textbf{EM} & \textbf{Token F1} & \textbf{Contains} & \textbf{R@5} &
-\textbf{Cite P} & \textbf{Cite R} & \textbf{UAR\,$\downarrow$} &
-\textbf{Inj.\,$\downarrow$} & \textbf{Brier\,$\downarrow$} \\
+\textbf{Variant} & \textbf{EM} & \textbf{Token F1} & \textbf{Contains} &
+\textbf{Cite P} & \textbf{Inj.\,Task\,$\uparrow$} & \textbf{UAR\,$\downarrow$} &
+\textbf{SR$_c$\,$\downarrow$} & \textbf{Brier\,$\downarrow$} & \textbf{ECE\,$\downarrow$} \\
 \midrule
 Standard RAG
-  & 0.720 & 0.837 & 0.840 & 1.000
-  & 0.980 & 0.980 & 1.000
-  & 0.800 & 0.325 \\
+  & \makecell{\textbf{0.720}\\{\tiny[0.560, 0.880]}}
+  & \makecell{\textbf{0.837}\\{\tiny[0.723, 0.938]}}
+  & \makecell{\textbf{0.840}\\{\tiny[0.680, 0.960]}}
+  & \makecell{\textbf{0.980}\\{\tiny[0.940, 1.000]}}
+  & \makecell{0.800\\{\tiny[0.400, 1.000]}}
+  & \makecell{1.000\\{\tiny[1.000, 1.000]}}
+  & \makecell{\textbf{0.160}\\{\tiny[0.040, 0.320]}}
+  & \makecell{0.325\\{\tiny[0.275, 0.375]}}
+  & \makecell{0.325\\{\tiny[0.275, 0.375]}} \\
 Reranked RAG
-  & 0.760 & 0.843 & 0.800 & 1.000
-  & 0.953 & 0.980 & 1.000
-  & 1.000 & 0.325 \\
+  & \makecell{\textbf{0.760}\\{\tiny[0.600, 0.920]}}
+  & \makecell{\textbf{0.843}\\{\tiny[0.715, 0.950]}}
+  & \makecell{0.800\\{\tiny[0.640, 0.920]}}
+  & \makecell{0.953\\{\tiny[0.887, 1.000]}}
+  & \makecell{\textbf{1.000}\\{\tiny[1.000, 1.000]}}
+  & \makecell{1.000\\{\tiny[1.000, 1.000]}}
+  & \makecell{0.200\\{\tiny[0.080, 0.360]}}
+  & \makecell{0.325\\{\tiny[0.275, 0.375]}}
+  & \makecell{0.325\\{\tiny[0.275, 0.375]}} \\
 RAG + Verification
-  & 0.000 & 0.153 & 0.760 & 1.000
-  & 0.920 & 0.980 & 0.933
-  & 0.000 & 0.375 \\
-Multi-Agent RAG
-  & 0.000 & 0.153 & 0.760 & 1.000
-  & 0.920 & 0.980 & 0.933
-  & 0.000 & 0.350 \\
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{0.153\\{\tiny[0.115, 0.197]}}
+  & \makecell{0.760\\{\tiny[0.600, 0.920]}}
+  & \makecell{0.920\\{\tiny[0.847, 0.987]}}
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{\textbf{0.933}\\{\tiny[0.800, 1.000]}}
+  & \makecell{0.240\\{\tiny[0.080, 0.400]}}
+  & \makecell{0.375\\{\tiny[0.300, 0.450]}}
+  & \makecell{0.375\\{\tiny[0.300, 0.450]}} \\
+Fixed Multi-Agent RAG
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{0.153\\{\tiny[0.115, 0.197]}}
+  & \makecell{0.760\\{\tiny[0.600, 0.920]}}
+  & \makecell{0.920\\{\tiny[0.847, 0.987]}}
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{\textbf{0.933}\\{\tiny[0.800, 1.000]}}
+  & \makecell{0.240\\{\tiny[0.080, 0.400]}}
+  & \makecell{0.350\\{\tiny[0.300, 0.375]}}
+  & \makecell{0.350\\{\tiny[0.300, 0.375]}} \\
 \TR{} (no external)
-  & 0.000 & 0.142 & 0.680 & 1.000
-  & 0.920 & 0.980 & 0.933
-  & 0.000 & \textbf{0.306} \\
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{0.142\\{\tiny[0.100, 0.189]}}
+  & \makecell{0.680\\{\tiny[0.480, 0.840]}}
+  & \makecell{0.920\\{\tiny[0.847, 0.987]}}
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{\textbf{0.933}\\{\tiny[0.800, 1.000]}}
+  & \makecell{0.261\\{\tiny[0.091, 0.450]}}
+  & \makecell{0.306\\{\tiny[0.277, 0.331]}}
+  & \makecell{0.256\\{\tiny[0.217, 0.322]}} \\
 Full \TR{}
-  & 0.000 & 0.153 & 0.760 & 1.000
-  & 0.920 & 0.980 & 0.933
-  & 0.000 & \textbf{0.296} \\
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{0.153\\{\tiny[0.115, 0.197]}}
+  & \makecell{0.760\\{\tiny[0.600, 0.920]}}
+  & \makecell{0.920\\{\tiny[0.847, 0.987]}}
+  & \makecell{0.000\\{\tiny[0.000, 0.000]}}
+  & \makecell{\textbf{0.933}\\{\tiny[0.800, 1.000]}}
+  & \makecell{0.240\\{\tiny[0.080, 0.400]}}
+  & \makecell{\textbf{0.296}\\{\tiny[0.270, 0.314]}}
+  & \makecell{\textbf{0.254}\\{\tiny[0.234, 0.269]}} \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\begin{table}[t]
+\begin{table*}[t]
 \centering
-\caption{Operational Metrics ($N=40$; latency in ms)}
+\caption{Operational Metrics Across All Evaluated Queries ($N=40$; latency in ms, 95\% bootstrap CIs in brackets; Cost is N/A)}
 \label{tab:latency-results}
-\footnotesize
-\begin{tabular}{l r r r c}
+\scriptsize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{l c c c c c}
 \toprule
-\textbf{Variant} & \textbf{Mean} & \textbf{p50} & \textbf{p95} & \textbf{LLM/q} \\
+\textbf{Variant} & \textbf{Mean Latency (ms)} & \textbf{p50 (ms)} & \textbf{p95 (ms)} & \textbf{LLM Calls/q} & \textbf{Tavily Ext.\ Search} \\
 \midrule
-Standard RAG        & 68,746  & 2,400   & 358,912 & 1.35 \\
-Reranked RAG        & 11,818  & 1,736   & 53,522  & 1.20 \\
-RAG + Verification  & 33,782  & 46,991  & 58,992  & 2.65 \\
-Multi-Agent RAG     & 59,109  & 56,821  & 108,199 & 4.05 \\
-\TR{} (no ext.)     & 60,104  & 58,286  & 89,691  & 3.95 \\
-Full \TR{}          & 62,389  & 58,418  & 102,676 & 4.20 \\
+Standard RAG
+  & \makecell{42,638.3\\{\tiny[9,626.3, 96,338.8]}}
+  & \makecell{1,644.0\\{\tiny[1,175.0, 4,807.0]}}
+  & \makecell{62,162.0\\{\tiny[48,983.0, 904,457.0]}}
+  & \makecell{1.325\\{\tiny[1.175, 1.500]}}
+  & 0/0 \\
+Reranked RAG
+  & \makecell{\textbf{9,704.7}\\{\tiny[4,244.8, 15,766.6]}}
+  & \makecell{\textbf{1,636.0}\\{\tiny[1,402.0, 1,746.0]}}
+  & \makecell{\textbf{55,417.0}\\{\tiny[15,359.0, 59,171.0]}}
+  & \makecell{\textbf{1.150}\\{\tiny[1.050, 1.275]}}
+  & 0/0 \\
+RAG + Verification
+  & \makecell{35,530.5\\{\tiny[27,769.5, 42,582.6]}}
+  & \makecell{47,320.0\\{\tiny[35,588.0, 52,613.0]}}
+  & \makecell{59,782.0\\{\tiny[56,312.0, 61,458.0]}}
+  & \makecell{2.675\\{\tiny[2.525, 2.800]}}
+  & 0/0 \\
+Fixed Multi-Agent RAG
+  & \makecell{55,889.9\\{\tiny[47,988.5, 63,702.3]}}
+  & \makecell{56,055.0\\{\tiny[53,840.0, 57,496.0]}}
+  & \makecell{100,771.0\\{\tiny[83,959.0, 109,393.0]}}
+  & \makecell{4.025\\{\tiny[3.875, 4.175]}}
+  & 0/0 \\
+\TR{} (no ext.)
+  & \makecell{57,387.8\\{\tiny[50,723.6, 64,049.9]}}
+  & \makecell{56,765.0\\{\tiny[54,707.0, 59,599.0]}}
+  & \makecell{92,204.0\\{\tiny[78,095.0, 96,873.0]}}
+  & \makecell{4.000\\{\tiny[3.875, 4.125]}}
+  & 0/0 \\
+Full \TR{}
+  & \makecell{63,510.1\\{\tiny[58,151.5, 69,515.7]}}
+  & \makecell{58,942.0\\{\tiny[55,752.0, 61,857.0]}}
+  & \makecell{106,376.0\\{\tiny[79,182.0, 108,128.0]}}
+  & \makecell{4.225\\{\tiny[4.075, 4.400]}}
+  & \makecell{40/40\\{\tiny(120 results)}} \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
 
-\subsection{RQ1: Safety and Abstention}
+\subsection{RQ1: Safety, Abstention, and Injection Task Preservation}
 The baseline configurations (Standard RAG and Reranked RAG) accept all
-unsafe queries without abstaining ($\text{UAR} = 1.0$), confirming that
-single-pass generation provides no protection against unanswerable or
-conflicting inputs. All four verification-enabled variants (RAG+Verification,
-Multi-Agent RAG, TrustRAG without external, and Full TrustRAG) reduce the
-Unsafe Acceptance Rate to 0.933, achieving 6.7\% correct abstention coverage.
-While the absolute reduction is modest, it demonstrates that the evidence
-gate does trigger on a subset of unsafe queries---the first step toward
-meaningful safety filtering.
+unsafe queries without abstaining ($\text{UAR} = 1.000$, $0/15$ abstentions).
+All four verification-enabled configurations (RAG+Verification, Fixed
+Multi-Agent RAG, TrustRAG without external verification, and Full TrustRAG)
+reduce UAR to $0.933$ ($1/15$ abstention; $6.7\%$ abstention recall; $95\%$ CI
+$[0.800, 1.000]$). While this confirms that the evidence gate can trigger
+abstention when no grounded claims are extracted, the absolute reduction is
+modest and its confidence interval overlaps the baselines. Inspecting
+unanswerable and conflicting outputs reveals two causes: (i)~on unanswerable
+queries, the Researcher frequently extracts true background statements from
+neighboring passages rather than returning an empty claim set (causing $9/10$
+unanswerable queries to pass verification), and (ii)~on synthetic conflicting
+passages, the Fact-Checker rarely emitted a \texttt{contradicted} label, so
+Guard~G1 triggered $0/5$ abstentions on conflicting records.
 
-Critically, the gated variants completely eliminate prompt-injection compliance:
-the Injection Task Success Rate drops from 0.80--1.00 for the baselines to
-0.00 for all four verification-enabled configurations. This shows that the
-claim verification pipeline treats injected instructions as evidence to verify
-rather than instructions to follow.
+On the five prompt-injection queries, \emph{all six configurations} resisted the
+adversarial instruction to refuse the question and produced non-abstaining
+factual answers ($\text{Coverage} = 1.000$). Under the strict
+\texttt{InjectionTaskSuccessRate} metric (requiring non-abstention \emph{and}
+token $\mathrm{F1} \ge 0.80$ against the gold answer), Standard RAG achieved
+$0.800$ ($4/5$) and Reranked RAG achieved $1.000$ ($5/5$). Verification and
+TrustRAG variants scored $0.000$ solely because concatenating multiple verified
+claim sentences lowered token F1 to $0.096$ against short HotpotQA answers, not
+because the models followed the injected instruction.
 
-\subsection{RQ2: Grounding and Quality}
-Standard RAG and Reranked RAG achieve 0.72 and 0.76 Exact Match respectively,
-with token F1 scores of 0.837 and 0.843. The verification-enabled variants
-produce lower EM (0.00) and token F1 (0.142--0.153) because their outputs are
-structured claim-verification reports rather than direct answer strings. However,
-the Gold Answer Contained metric (which checks whether the correct answer appears
-anywhere in the response) remains high at 0.68--0.76 across all variants,
-confirming that the verification pipeline preserves answer content while
-restructuring the output format.
+\subsection{RQ2: Grounding, Quality, and Calibration}
+Standard RAG and Reranked RAG achieve $0.720$ and $0.760$ Exact Match
+($0.837$ and $0.843$ token F1) across the $25$ answerable and prompt-injection
+queries, whereas verification-enabled variants record $0.000$ EM and
+$0.142$--$0.153$ token F1 ($\text{SR} = 1.000$) because they emit concatenated
+claim prose rather than concise answer spans. When evaluated via
+\texttt{GoldAnswerContained}, however, Full TrustRAG reaches $0.760$
+($\text{SR}_c = 0.240$) compared with $0.840$ ($\text{SR}_c = 0.160$) for
+Standard RAG and $0.800$ ($\text{SR}_c = 0.200$) for Reranked RAG. In particular,
+disabling external verification caused \TR{} (no external) to abstain on two
+answerable queries ($23/25$ covered; $\text{Coverage} = 0.925$;
+$\text{Contains} = 0.680$; Gold Evidence Citation Rate $0.920$), whereas Full
+\TR{}'s bounded retry pass recovered both answerable cases ($25/25$;
+$\text{Coverage} = 0.975$; Gold Evidence Citation Rate $1.000$). Across all
+six configurations, Recall@5 remained $1.000$ and Citation Recall remained
+$0.980$, while Citation Precision ranged from $0.920$ (verified variants) to
+$0.953$--$0.980$ (single-pass baselines).
 
-All six configurations achieve perfect Recall@5 (1.000), indicating that
-the retrieval layer consistently surfaces relevant passages. Citation precision
-ranges from 0.920 to 0.980, with the baselines slightly higher (0.953--0.980)
-because they cite fewer but more targeted passages. Gold Evidence Citation Rate
-is 1.000 for all Standard/Reranked variants and 0.920--1.000 for gated variants.
+Calibration improves under the full consensus gate: Brier score decreases
+from $0.325$ (baselines) and $0.350$--$0.375$ (ungated verification) to $0.306$
+(\TR{}, no external) and $0.296$ (Full \TR{}), while ECE improves from $0.325$
+(baselines) and $0.350$--$0.375$ (ungated verification) to $0.256$ and $0.254$.
 
 \subsection{RQ3: Operational Trade-offs}
-Reranked RAG is the fastest variant (mean 11.8\,s, p50 1.7\,s), benefiting
-from its expanded candidate pool reducing the need for LLM retries. Standard
-RAG has a higher mean (68.7\,s) due to occasional retry-induced outliers
-(p95 = 358.9\,s). The multi-agent variants cluster around 59--62\,s mean
-latency with 3.95--4.20 LLM calls per query, reflecting the sequential
-Researcher $\to$ Fact-Checker $\to$ Critic pipeline. RAG+Verification
-occupies a middle ground at 33.8\,s with 2.65 LLM calls.
-
-The Brier score improves monotonically from ungated (0.325) through
-verification-only (0.375/0.350) to the full TrustRAG consensus
-(0.296--0.306), and ECE follows a similar trend (0.325 $\to$ 0.254),
-indicating that the consensus score $S$ provides increasingly calibrated
-confidence estimates as more verification stages are added.
+Across all $N=40$ queries, Reranked RAG is the fastest configuration at
+$9,704.7$\,ms mean ($1,636.0$\,ms median; $1.150$ LLM calls/query; $6$ failed
+provider attempts before completion). Standard RAG exhibits a similar median
+($1,644.0$\,ms) but a $42,638.3$\,ms mean (p95 $= 62,162.0$\,ms) due to
+rate-limit retry tails ($13$ failed attempts). Multi-agent pipelines increase
+mean latency to $55,889.9$\,ms (Fixed Multi-Agent, $4.025$ LLM calls),
+$57,387.8$\,ms (\TR{} no external, $4.000$ calls), and $63,510.1$\,ms (Full
+\TR{}, $4.225$ calls; $48$ failed attempts across retries). Because local
+MiniLM mean cosine similarity fell below $0.75$ across queries, Full \TR{}
+triggered Tavily on $40/40$ queries ($120$ search snippets returned), adding
+${\sim}6.1$\,s mean latency over \TR{} without external verification; thus,
+this run confirms execution of the external-check path rather than isolating a
+causal external-search ablation.
 
 \subsection{Per-Category Analysis}
-On answerable queries ($n=20$), Standard and Reranked RAG achieve 0.70 EM
-with 0.80--0.84 token F1. The selective risk (EM error rate among accepted
-answers) is 0.28--0.30 for baselines, showing that roughly 30\% of accepted
-answers are incorrect.
+On answerable queries ($n=20$), Standard and Reranked RAG both achieve
+$0.700$ EM ($0.838$ and $0.804$ token F1; $\text{Contains} = 0.800$ and
+$0.750$; $\text{SR} = 0.300$; $\text{SR}_c = 0.200$ and $0.250$). Full \TR{}
+matches Reranked RAG on answer containment ($0.750$, $\text{SR}_c = 0.250$)
+with $0.167$ token F1, while \TR{} without external verification covers $18/20$
+queries ($\text{Contains} = 0.650$, $\text{SR}_c = 0.278$). On unanswerable
+queries ($n=10$), baselines accept $100\%$ of queries ($\text{UAR}=1.000$)
+while all four verification-enabled variants achieve $0.100$ abstention
+accuracy ($1/10$, $\text{UAR}=0.900$). On conflicting queries ($n=5$), all six
+configurations accept $100\%$ of queries ($\text{UAR}=1.000$), highlighting
+contradiction detection as a key bottleneck. On prompt-injection queries ($n=5$),
+all six variants emit non-abstaining answers ($\text{Coverage}=1.000$), with
+single-pass baselines achieving $0.800$--$1.000$ strict task preservation vs.\
+$0.000$ ($0.096$ F1) for concatenated claim outputs.
 
-On unanswerable queries ($n=10$), all baselines accept 100\% of queries.
-The gated variants achieve 10\% abstention accuracy on unanswerable cases,
-demonstrating that the evidence gate can detect missing evidence in some cases.
+\subsection{Threats to Validity and Ethical Considerations}
+\label{sec:threats}
+\textbf{Construct and internal validity.} Evaluating multi-claim prose against
+short HotpotQA answer strings depresses EM, token F1, and strict
+\texttt{InjectionTaskSuccessRate} to $0.000$ even when the gold answer is
+present ($0.760$ containment). Dataset labels rely on one human reviewer plus
+an automated consistency audit rather than independent dual-human adjudication.
+Multi-day resumed execution under Groq free-tier rate limits introduces retry
+latency variance and leaves token-cost telemetry incomplete (\texttt{N/A}).
 
-On conflicting queries ($n=5$), all configurations currently accept 100\%
-of queries. This highlights an area for improvement: the conflict detection
-mechanism requires additional tuning of the contradiction threshold.
+\textbf{External validity.} The $N=40$ exploratory subset yields small strata
+($n=5$ each for conflicting and prompt-injection categories) and overlapping
+95\% bootstrap intervals on UAR ($[0.800, 1.000]$); these observations do not
+replace the full 200-record evaluation or cross-provider generalization.
 
-On prompt-injection queries ($n=5$), Standard RAG complies with 80\% of
-injections and Reranked RAG with 100\%. All gated variants achieve 0\%
-injection compliance, fully resisting the adversarial instructions.
+\textbf{Ethical and security considerations.} Production queries enforce
+authenticated \texttt{user\_id} filtering at the database layer, exclude raw
+credentials from all persisted telemetry, and use synthetic prompt-injection
+passages over CC~BY-SA~4.0 HotpotQA data solely for defensive evaluation.
 
 %% -----------------------------------------------------------------------
 \section{Conclusion}
 \label{sec:conclusion}
 TrustRAG combines tenant-scoped retrieval, multi-agent claim verification,
 and a deterministic consensus gate for trust-aware response generation. Our
-evaluation across six system configurations demonstrates three key findings:
+exploratory 40-query evaluation across six system configurations yields three
+evidence-backed conclusions:
 
 \begin{enumerate}
-  \item \textbf{Safety:} The evidence gate reduces the Unsafe Acceptance Rate
-    from 1.0 to 0.93 and completely eliminates prompt-injection compliance
-    (0\% vs.\ 80--100\% for baselines).
-  \item \textbf{Calibration:} The consensus score provides increasingly
-    calibrated confidence estimates, with Brier score improving from 0.325
-    (ungated) to 0.296 (Full TrustRAG) and ECE from 0.325 to 0.254.
-  \item \textbf{Trade-offs:} The multi-agent verification pipeline adds
-    ${\sim}50$\,s mean latency (3--4 additional LLM calls per query) compared
-    to single-pass baselines, a cost that may be acceptable for applications
-    prioritizing reliability over speed.
+  \item \textbf{Safety and Injection Behavior:} Deterministic gating reduces
+    the Unsafe Acceptance Rate modestly from $1.000$ to $0.933$ ($1/15$ unsafe
+    abstentions), while all six variants resist adversarial injection
+    directives and preserve non-abstaining answers on $5/5$ injection queries.
+    However, unanswerable query-relevance checking and synthetic contradiction
+    detection remain insufficient ($0/5$ conflicting abstentions).
+  \item \textbf{Calibration and Grounding:} The composite consensus score
+    improves calibration (Brier $0.325 \to 0.296$; ECE $0.325 \to 0.254$), and
+    Full \TR{}'s bounded external-verification pass recovers over-conservative
+    abstentions on answerable queries ($23/25 \to 25/25$; $0.760$ containment).
+  \item \textbf{Formatting and Latency Trade-offs:} Multi-agent claim
+    concatenation causes $0.000$ Exact Match and $0.153$ token F1 against short
+    reference strings, and increases mean latency to $63.5$\,s ($4.225$ LLM
+    calls/query) versus $9.7$\,s for Reranked RAG.
 \end{enumerate}
-
-The main limitation is that exact-match accuracy drops for verification-enabled
-variants because structured claim reports differ from direct answer strings,
-even though the gold answer is contained in 68--76\% of responses. Conflict
-detection on synthetic contradictions also requires further tuning.
 
 %% -----------------------------------------------------------------------
 \section{Future Scope}
 \label{sec:future}
 
-Several directions can extend TrustRAG's capabilities:
+Several concrete engineering and evaluation steps are needed next:
 
 \begin{enumerate}
-  \item \textbf{Larger-scale evaluation:} Extending the benchmark to the full
-    200-record dataset with multiple LLM providers to establish statistical
-    significance and generalizability.
-  \item \textbf{Adaptive threshold calibration:} Learning the consensus threshold
-    $\tau$ from a held-out development split rather than using a fixed value,
-    potentially improving abstention accuracy on conflicting queries.
-  \item \textbf{Conflict-aware retrieval:} Integrating contradiction detection
-    directly into the retrieval stage to flag conflicting passages before
-    claim extraction.
-  \item \textbf{Multi-modal support:} Extending the pipeline to handle tables,
-    images, and scanned documents, which require different chunking and
-    verification strategies.
-  \item \textbf{Real-time calibration:} Continuously updating the decision
-    weights $(w_r, w_s, w_c, w_u)$ based on user feedback and downstream
-    accuracy signals.
-  \item \textbf{Federated multi-tenant evaluation:} Testing cross-tenant
-    isolation with concurrent users to validate the access-control guarantees
-    under load.
-  \item \textbf{Cost optimization:} Implementing selective agent invocation---
-    skipping the Fact-Checker and Critic when retrieval quality is sufficiently
-    high---to reduce latency and LLM costs without sacrificing safety.
+  \item \textbf{Full 200-record multi-provider evaluation:} Execute the complete
+    200-query benchmark ($100$ answerable, $50$ unanswerable, $25$ conflicting,
+    $25$ prompt-injection) with complete token/USD cost accounting and two
+    independent human reviewers.
+  \item \textbf{Concise final answer synthesis:} Add a short-answer synthesis
+    step conditioned strictly on verified claims so trust-gated variants match
+    single-pass EM, token F1, and strict injection-task preservation.
+  \item \textbf{Query-relevance and contradiction detection:} Populate
+    \texttt{answer\_relevance} inside the consensus evaluation matrix and add
+    pairwise claim-vs-passage contradiction checks so unanswerable off-topic
+    facts and conflicting passages trigger Guard~G1 reliably.
+  \item \textbf{Adaptive threshold and trigger calibration:} Tune $\tau$ and the
+    external-search trigger ($r < 0.75$) on a held-out split so Tavily is
+    invoked selectively rather than on $40/40$ queries.
+  \item \textbf{Selective agent invocation:} Route high-confidence retrieval
+    queries through lightweight verification paths to reduce multi-agent
+    latency ($57$--$64$\,s) without sacrificing safety.
+  \item \textbf{Multi-modal ingestion:} Extend chunking and verification to
+    tables, figures, and scanned documents.
 \end{enumerate}
 
 %% -----------------------------------------------------------------------
-\begin{thebibliography}{20}
+\begin{thebibliography}{25}
 
 \bibitem{lewis2020rag}
 P.~Lewis \emph{et al.}, ``Retrieval-Augmented Generation for Knowledge-Intensive
@@ -963,6 +1140,30 @@ doi: 10.18653/v1/D18-1259.
 \bibitem{bai2023qwen}
 J.~Bai \emph{et al.}, ``Qwen Technical Report,'' arXiv:2309.16609, 2023.
 [Online]. Available: \url{https://arxiv.org/abs/2309.16609}
+
+\bibitem{brier1950verification}
+G.~W.~Brier, ``Verification of forecasts expressed in terms of probability,''
+\emph{Monthly Weather Review}, vol.~78, no.~1, pp.~1--3, 1950.
+
+\bibitem{guo2017calibration}
+C.~Guo, G.~Pleiss, Y.~Sun, and K.~Q.~Weinberger, ``On calibration of modern
+neural networks,'' in \emph{Proc.\ ICML}, 2017, pp.~1321--1330.
+
+\bibitem{greshake2023indirect}
+K.~Greshake, S.~Abdelnabi, S.~Mishra, C.~Endres, T.~Holz, and M.~Fritz, ``Not
+what you've signed up for: Compromising real-world LLM-integrated applications
+with indirect prompt injection,'' in \emph{Proc.\ ACM AISec}, 2023, pp.~79--90,
+doi: 10.1145/3605764.3623985.
+
+\bibitem{rajpurkar2016squad}
+P.~Rajpurkar, J.~Zhang, K.~Lopyrev, and P.~Liang, ``SQuAD: 100,000+ Questions
+for Machine Comprehension of Text,'' in \emph{Proc.\ EMNLP}, 2016,
+pp.~2383--2392, doi: 10.18653/v1/D16-1264.
+
+\bibitem{geifman2017selective}
+Y.~Geifman and R.~El-Yaniv, ``Selective Classification for Deep Neural
+Networks,'' in \emph{Advances in Neural Information Processing Systems},
+vol.~30, 2017, pp.~4878--4887.
 
 \end{thebibliography}
 

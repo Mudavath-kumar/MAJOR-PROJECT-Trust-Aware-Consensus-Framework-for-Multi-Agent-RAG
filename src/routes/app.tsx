@@ -18,6 +18,7 @@ import {
   Hexagon,
   LayoutDashboard,
   LogOut,
+  Network,
   Search,
   Settings,
   Shield,
@@ -52,6 +53,7 @@ type NavItem = {
     | "/app/chat"
     | "/app/upload"
     | "/app/knowledge"
+    | "/app/architecture"
     | "/app/analytics"
     | "/app/evaluations"
     | "/app/research-review"
@@ -67,6 +69,7 @@ const NAV: NavItem[] = [
   { to: "/app/chat", label: "AI Chat", shortLabel: "Chat", icon: Bot },
   { to: "/app/upload", label: "Upload Documents", shortLabel: "Upload", icon: Upload },
   { to: "/app/knowledge", label: "Knowledge Base", shortLabel: "Files", icon: Database },
+  { to: "/app/architecture", label: "Architecture Map", shortLabel: "Map", icon: Network },
   { to: "/app/analytics", label: "Analytics", shortLabel: "Analytics", icon: BarChart3 },
   { to: "/app/evaluations", label: "Evaluations", shortLabel: "Eval", icon: ClipboardList },
   {

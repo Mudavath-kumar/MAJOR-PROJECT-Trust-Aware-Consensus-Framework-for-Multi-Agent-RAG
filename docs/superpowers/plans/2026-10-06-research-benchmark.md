@@ -1,5 +1,11 @@
 # TrustRAG Research Benchmark Implementation Plan
 
+> **Superseded plan.** This design specifies five variants and the earlier
+> review workflow. The current implementation has six variants and uses the
+> v4, one-human-plus-automated review protocol. Use `experiments/README.md` and
+> the v4 dataset guide for current evaluation contracts; do not treat the old
+> five-variant plan as the paper protocol.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a research-only benchmark adapter and reporting workflow that executes five RAG variants over a versioned project-document corpus and produces validated paper tables.

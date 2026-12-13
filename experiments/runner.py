@@ -369,6 +369,7 @@ def run_experiment(
         "dataset_version": config["dataset_version"],
         **review_metadata,
         "system": config["system"],
+        "generation_provider": config.get("generation_provider"),
         "model": config["model"],
         "embedding_model": config["embedding_model"],
         "prompt_version": config["prompt_version"],

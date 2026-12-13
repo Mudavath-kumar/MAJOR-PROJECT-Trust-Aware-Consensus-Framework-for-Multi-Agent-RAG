@@ -7,6 +7,7 @@ import {
   mapAgentExecutions,
   mapEvidenceSources,
   mapChatScores,
+  mapChatSourceScope,
   resolveChatDisplayState,
 } from "../src/lib/chat-presentation.ts";
 
@@ -53,6 +54,13 @@ test("keeps missing score signals unmeasured instead of displaying zero", () => 
     agentAgreement: null,
     retrievalSimilarity: null,
   });
+});
+
+test("restores saved source-scope labels and marks legacy messages without scope", () => {
+  assert.deepEqual(mapChatSourceScope([" RAAG _4_-2.pdf ", 17, ""]), ["RAAG _4_-2.pdf"]);
+  assert.deepEqual(mapChatSourceScope(["All Indexed Sources"]), ["All Indexed Sources"]);
+  assert.deepEqual(mapChatSourceScope(undefined), ["Scope not recorded"]);
+  assert.deepEqual(mapChatSourceScope([]), ["Scope not recorded"]);
 });
 
 test("does not present the backend's missing-page sentinel as PDF page zero", () => {

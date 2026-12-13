@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { ApiClient } from "@/lib/api-client";
+import { ApiClient, type AnalyticsResponse } from "@/lib/api-client";
 import { MonoLabel, PageHeader, Panel } from "@/components/app/Primitives";
 
 export const Route = createFileRoute("/app/analytics")({
@@ -66,7 +66,7 @@ function ChartCard({
 
 function Analytics() {
   const [range, setRange] = useState<"7d" | "30d" | "all">("7d");
-  const [data, setData] = useState<any>(null);
+  const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 

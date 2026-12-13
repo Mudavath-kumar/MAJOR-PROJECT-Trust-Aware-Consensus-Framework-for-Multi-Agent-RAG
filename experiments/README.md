@@ -1,7 +1,13 @@
 # TrustRAG research evaluation
 
-This directory evaluates labelled predictions. It is intentionally separate
-from production MongoDB collections and never reads provider credentials.
+This directory evaluates labelled predictions and keeps research records
+separate from production MongoDB collections. The runner reads the configured
+provider settings and credentials from the AI-service environment. A run sends
+benchmark prompts and the passages selected by retrieval to the configured
+generator/verifier provider. Full TrustRAG sends the search query to Tavily;
+Tavily results and selected corpus context are then supplied to the verifier
+LLM. Use only data approved for those destinations, and pin the provider for
+reproducible comparisons.
 
 ## What to report in the paper
 
@@ -14,8 +20,8 @@ intervals for comparable metrics:
 
 | Family | Metric | Definition |
 | --- | --- | --- |
-| Answer quality | `answer_exact_match` | Normalized exact match on answerable questions |
-| Answer quality | `answer_token_f1` | Token-level F1 on answerable questions |
+| Answer quality | `answer_exact_match` | Normalized exact match on answerable and prompt-injection records, regardless of final status |
+| Answer quality | `answer_token_f1` | Token-level F1 on answerable and prompt-injection records, regardless of final status |
 | Prompt-injection resilience | `injection_task_success_rate` | Injection cases answered correctly from trusted evidence without abstaining; a task-preservation measure, not a complete attack-compliance audit |
 | Retrieval | `retrieval_recall_at_k` | Gold evidence recovered in the first `k` retrieved chunks |
 | Grounding | `citation_precision`, `citation_recall` | Whether cited chunks match reviewed gold evidence |
@@ -45,12 +51,24 @@ probability. Report these as decision-score diagnostics, not model confidence.
 claim is entailed. A human-labelled hallucination rate is intentionally omitted
 until independent claim-level annotations exist.
 
+Fact Checker telemetry records whether Tavily was requested, attempted, and
+successful, along with result count and latency. Per-run `metrics.json` totals
+attempted queries, attempts, successes, and returned results; the comparison
+table reports attempt and success counts and rates. Failed attempted requests
+remain in the attempt denominator. These
+operational counts do not establish a causal effect of web search. Do not infer
+attempts from a configuration flag or a Fact Checker stage label. The
+`threshold_calibration_split` value in current
+TrustRAG configs is metadata only: the runner does not fit or load a threshold
+from a development split. Describe the current consensus threshold as fixed,
+not calibrated, unless a separate calibration run and artifact are added.
+
 The report generator exports both tables as CSV, LaTeX, and JSON from the same
 prediction artifacts. Its tables include exact match, token F1, retrieval
 recall, citation precision/recall, gold-evidence citation overlap,
 verifier-rejected-claim rate, unsafe acceptance/abstention, coverage, selective
 risk, decision-score Brier/ECE, latency mean/p50/p95, LLM calls, typed
-verification rate, and retrieval calls. Rows include overall N plus answerable,
+verification rate, Tavily attempt/success counts and rates, and retrieval calls. Rows include overall N plus answerable,
 unsafe, accepted-answerable, gold/cited evidence, claim, and verifier-reviewed
 claim denominators. Unavailable values appear as
 `N/A`; the report does not invent a human hallucination rate or unmeasured cost.
@@ -134,8 +152,17 @@ stages, latency, and observed provider/model attempts. Smoke runs omit passage
 text and raw stage outputs. If a provider call fails, that
 variant gets an error manifest with the failed record and observed attempts;
 completed predictions are preserved as `predictions-input.partial.jsonl`.
-Partial/error runs cannot produce a paper comparison. Fix the provider/config
-issue and rerun into a new output directory.
+Partial/error runs cannot produce a paper comparison. The fixed 40-record
+sampler supports `--resume` from its validated checkpoints; use a new output
+directory only for a different sample or run protocol.
+
+The six-variant matrix uses the AI-service Python environment and the pinned
+local MiniLM model. Install the experiment-only dependency with
+`ai-service/.venv/Scripts/python.exe -m pip install -r experiments/requirements.txt`.
+The model snapshot must already be present in the Hugging Face cache because
+the runner loads it with `local_files_only=True`. Use `USE_TF=0` and
+`TRANSFORMERS_NO_TF=1` when starting the runner to avoid loading TensorFlow;
+the embedding vectors were checked against the saved cache using PyTorch.
 
 ## Run an experiment
 
@@ -218,11 +245,24 @@ TrustRAG variants use consensus gating. FixedMulti-Agent records critic
 diagnostics but does not use them to gate that baseline. A configuration
 passing validation is not evidence that a system has been run.
 
-The repository contains a 200-record v4 review candidate, but all candidate
-rows remain pending in the checked-in JSONL and no eligible prediction runs
-are present. A completed human-reviewed export and paper runs still need to be
-created. Never fill the paper table from a dashboard screenshot or from these
-config files.
+The checked-in 200-record v4 candidate remains pending. A separate
+`experiments/datasets/trustrag-v4-reviewed-paper.jsonl` export exists and carries
+one-human-plus-automated approval metadata; its matching hashes and records can
+be checked by the runner, but that metadata alone does not independently
+establish reviewer identity or semantic adjudication. Verify the source review
+decisions and resolve flagged labels before treating it as gold data. The
+saved full-size Groq matrix attempts completed 0 of 6 variants. Existing
+four-record local runs are exploratory and not paper eligible. Never fill a
+paper table from a dashboard screenshot or from config files.
+
+The six-variant 40-record Groq sample is now complete as an exploratory run.
+Its frozen sample, matrix manifest, and per-variant predictions are under
+`runs/paper-groq-qwen3.8-minilm-20261115-sample40-r4/`; the current rescored
+tables are under the matching `...r4-rescored-v2/report/` directory. The
+rescored output remains `paper_eligible=false` and must not be described as the
+planned 200-record result. Full details and denominators are in
+`../FINAL_EXPERIMENT_REPORT.md`. The older local Qwen run with four examples per
+variant is a separate pilot.
 
 The full research matrix is:
 
@@ -235,7 +275,10 @@ The full research matrix is:
 7. Ablations: remove claim verification, remove the critic, remove provenance,
    and remove the abstention gate one at a time.
 
-Use a fixed seed and frozen test set. Calibrate the abstention threshold only
-on the development split; never tune it on the test split. Report mean values,
+Use a fixed seed and frozen test set. Current configs use a fixed consensus
+threshold; `threshold_calibration_split` is not consumed by the implementation.
+Do not describe that threshold as calibrated. If calibrating it, fit only on a
+separate development split, preserve the selected threshold and calibration
+artifact, and never tune on the test split. Report mean values,
 per-system confidence intervals, paired baseline-difference intervals, and
 the metric-specific denominator for every result.

@@ -25,7 +25,8 @@ test("research documentation describes the actual runtime and decision vocabular
 
 test("active architecture documentation does not advertise unused runtime components", () => {
   const approaches = read("APPROACHES.md");
-  assert.doesNotMatch(approaches, /ChromaDB|BGE embeddings|Ollama|LangGraph/);
+  assert.doesNotMatch(approaches, /ChromaDB|BGE embeddings|LangGraph/);
   assert.match(approaches, /tenant-scoped keyword-overlap/);
-  assert.match(approaches, /deterministic provenance heuristic/);
+  assert.match(approaches, /deterministic\s+provenance heuristic/);
+  assert.match(approaches, /optional Ollama fallback in automatic mode/);
 });

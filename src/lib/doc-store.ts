@@ -5,7 +5,7 @@
  * chunks, embeddings, and retrieval all come from the backend services.
  */
 import { useCallback, useEffect, useState } from "react";
-import { ApiClient } from "./api-client";
+import { ApiClient, type RemoteDocument } from "./api-client";
 
 export type StoredDoc = {
   id: string;
@@ -33,7 +33,7 @@ function notifyStoreChanged() {
   }
 }
 
-function mapRemoteDocument(document: any): StoredDoc {
+function mapRemoteDocument(document: RemoteDocument): StoredDoc {
   const name = String(document.original_name ?? document.filename ?? "Untitled document");
   const chunkCount = Number(document.chunks_count ?? 0);
   const status = String(document.status ?? "uploaded");

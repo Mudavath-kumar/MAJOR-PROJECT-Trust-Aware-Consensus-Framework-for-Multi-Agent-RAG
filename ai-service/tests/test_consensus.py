@@ -70,6 +70,16 @@ def test_abstention_never_displays_unverified_researcher_claims():
     assert result["synthesis"] == "I cannot answer reliably: No supporting evidence was retrieved."
 
 
+def test_researcher_propositions_and_retrieved_chunks_do_not_count_as_verification():
+    inputs = _consensus_inputs([])
+    inputs["researcher"]["claim_propositions"] = ["An unverified proposition."]
+
+    result = compute_multi_agent_consensus(**inputs)
+
+    assert result["decision_status"] == "abstain"
+    assert "unverified proposition" not in result["synthesis"]
+
+
 def test_consensus_synthesis_contains_only_supported_claims():
     inputs = _consensus_inputs(
         [
@@ -134,3 +144,53 @@ def test_citation_coverage_counts_claims_with_retrieved_ids_independent_of_verif
     result = compute_multi_agent_consensus(**inputs)
 
     assert result["score_components"]["citation_coverage"] == 0.5
+
+
+def test_consensus_uses_grounded_short_answer_for_full_answer_verdict():
+    inputs = _consensus_inputs(
+        [
+            {"claim_id": "claim-1", "label": "supported", "evidence_ids": ["chunk-1"], "confidence": 1.0},
+            {"claim_id": "claim-2", "label": "supported", "evidence_ids": ["chunk-1"], "confidence": 1.0},
+        ]
+    )
+    inputs["researcher"]["short_answer"] = "MFA and a hardware key"
+    inputs["query"] = "What does the policy require?"
+
+    result = compute_multi_agent_consensus(**inputs)
+
+    assert result["decision_status"] == "answer"
+    assert result["synthesis"] == "MFA and a hardware key"
+    assert result["detailed_synthesis"] == "The policy requires MFA. The policy requires a hardware key."
+    assert result["evaluation_matrix"]["answer_relevance"] is not None
+    assert result["evaluation_matrix"]["answer_relevance"] > 0
+
+
+def test_consensus_ignores_ungrounded_short_answer_and_falls_back_to_claims():
+    inputs = _consensus_inputs(
+        [
+            {"claim_id": "claim-1", "label": "supported", "evidence_ids": ["chunk-1"], "confidence": 1.0},
+            {"claim_id": "claim-2", "label": "supported", "evidence_ids": ["chunk-1"], "confidence": 1.0},
+        ]
+    )
+    inputs["researcher"]["short_answer"] = "biometric retina scan"
+    inputs["query"] = "What does the policy require?"
+
+    result = compute_multi_agent_consensus(**inputs)
+
+    assert result["decision_status"] == "answer"
+    assert result["synthesis"] == "The policy requires MFA. The policy requires a hardware key."
+
+
+def test_consensus_abstains_when_verified_claims_are_off_topic_for_specific_query():
+    inputs = _consensus_inputs(
+        [
+            {"claim_id": "claim-1", "label": "supported", "evidence_ids": ["chunk-1"], "confidence": 1.0},
+            {"claim_id": "claim-2", "label": "supported", "evidence_ids": ["chunk-1"], "confidence": 1.0},
+        ]
+    )
+    inputs["query"] = "Who won the 1998 World Cup final?"
+
+    result = compute_multi_agent_consensus(**inputs)
+
+    assert result["decision_status"] == "abstain"
+    assert result["evaluation_matrix"]["answer_relevance"] == 0.0

@@ -11,7 +11,8 @@ Browser
   -> Express backend (auth, ownership, persistence, Backblaze)
   -> FastAPI AI service (extraction, chunking, embeddings, retrieval, agents)
   -> MongoDB Atlas (metadata, conversations, vector chunks)
-  -> Gemini embeddings + configured LLM provider
+  -> Gemini API embeddings + configured LLM provider (Groq, Gemini, OpenRouter;
+     optional Ollama fallback in automatic mode)
 ```
 
 The backend is the only browser-facing API. The AI service requires the
@@ -34,9 +35,10 @@ operation.
    `document_id` filters.
 2. If Atlas Vector Search is unavailable, a tenant-scoped keyword-overlap
    fallback is used. This is not BM25 and must not be described as BM25.
-3. The researcher, fact-checker, critic, and reasoner use the retrieved
-   evidence. The trust assessor is a deterministic provenance heuristic based
-   on retrieval signals, not an independent LLM agent.
+3. The researcher proposes claims from retrieved evidence; the fact-checker
+   and critic then review them. The trust assessor is a deterministic
+   provenance heuristic based on retrieval signals, not an independent LLM
+   agent. The `Reasoner` module is not invoked by the production query route.
 4. The consensus layer combines typed evidence checks, retrieval provenance,
    citation coverage, and critic safety into a decision score.
 5. The final status is `answer`, `partial`, or `abstain`. Missing or
@@ -47,7 +49,10 @@ operation.
 - Retrieval similarity is a retrieval signal, not factual truth.
 - LLM confidence is not treated as calibrated correctness until evaluated
   against labelled examples.
-- External Tavily results remain separate from selected-document evidence.
+- When enabled, Tavily receives the user query, not selected-document
+  passages. Returned web snippets are sent with the query and selected-document
+  context to the configured verifier LLM, and remain separate from
+  selected-document evidence.
 - Production data and private documents are not copied into experiment output.
 - Baselines and ablations live under `experiments/` and record their complete
   configuration and Git revision.

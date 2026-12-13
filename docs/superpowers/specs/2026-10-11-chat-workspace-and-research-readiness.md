@@ -1,5 +1,11 @@
 # Chat Workspace and Research Readiness Design
 
+> **Superseded research scope.** The research portion of this specification
+> still refers to five variants. The current evaluation has six variants and
+> the v4 one-human-plus-automated review protocol. Use
+> `experiments/README.md` for the current matrix. The chat-workspace portions
+> remain historical design context and are not changed by this notice.
+
 ## Goal
 
 Make the existing TrustRAG chat feel like a focused modern assistant workspace while keeping every displayed answer, citation, status, progress indicator, and score faithful to backend evidence; preserve a separate reproducible path for research-paper evaluation.

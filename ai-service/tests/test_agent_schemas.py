@@ -94,6 +94,25 @@ def test_supported_verification_requires_at_least_one_evidence_chunk():
         validate_verification_ids(claims, verifications, {"chunk-1"})
 
 
+def test_short_evidence_id_is_only_resolved_when_suffix_is_unique():
+    claims = [Claim(claim_id="claim-1", text="Supported claim.", evidence_ids=[])]
+    verifications = [
+        ClaimVerification(
+            claim_id="claim-1",
+            label="supported",
+            evidence_ids=["chunk-1"],
+            confidence=0.9,
+        )
+    ]
+
+    with pytest.raises(ValueError, match="ambiguous"):
+        validate_verification_ids(
+            claims,
+            verifications,
+            {"document-a_chunk-1", "document-b_chunk-1"},
+        )
+
+
 def test_agent_json_payloads_parse_from_fenced_output():
     claims = parse_claims(
         '```json\n{"claims":[{"claim_id":"claim-1","text":"Supported.","evidence_ids":["chunk-1"]}]}\n```'

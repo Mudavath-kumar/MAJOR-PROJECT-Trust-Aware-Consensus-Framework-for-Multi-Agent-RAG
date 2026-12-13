@@ -147,7 +147,7 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       user_id: req.user?._id,
       status: "ready",
     })
-      .select("_id")
+      .select("_id original_name")
       .lean();
     const readyDocumentIds = readyDocuments.map((document) => document._id.toString());
     const scopedDocumentIds = resolveReadyDocumentIds(requestedDocumentIds, readyDocumentIds);
@@ -155,6 +155,13 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       res.status(403).json({ error: "Document scope rejected", message: "One or more selected documents are unavailable" });
       return;
     }
+    const namesByDocumentId = new Map(
+      readyDocuments.map((document) => [document._id.toString(), document.original_name]),
+    );
+    const sourceScope =
+      requestedDocumentIds === undefined
+        ? ["All Indexed Sources"]
+        : scopedDocumentIds.map((documentId) => namesByDocumentId.get(documentId) ?? "Unknown source");
 
     // Forward user's saved LLM settings to the AI pipeline
     let aiSettings: Record<string, unknown> | undefined;
@@ -224,6 +231,8 @@ export const sendMessage = async (req: AuthRequest, res: Response): Promise<void
       confidence_score: finalConfidence,
       status: "done",
       evidence_sources: normalizedEvidence,
+      source_scope: sourceScope,
+      source_document_ids: scopedDocumentIds,
     });
 
     // Normalize consensus

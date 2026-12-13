@@ -16,6 +16,7 @@ import { Route as SignupRouteImport } from './routes/signup'
 import { Route as SsoCallbackRouteImport } from './routes/sso-callback'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAnalyticsRouteImport } from './routes/app.analytics'
+import { Route as AppArchitectureRouteImport } from './routes/app.architecture'
 import { Route as AppChatRouteImport } from './routes/app.chat'
 import { Route as AppEvaluationsRouteImport } from './routes/app.evaluations'
 import { Route as AppKnowledgeRouteImport } from './routes/app.knowledge'
@@ -58,6 +59,11 @@ const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   path: '/analytics',
   getParentRoute: () => AppRoute,
 } as any)
+const AppArchitectureRoute = AppArchitectureRouteImport.update({
+  id: '/architecture',
+  path: '/architecture',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppChatRoute = AppChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof SignupRoute
   '/sso-callback': typeof SsoCallbackRoute
   '/app/analytics': typeof AppAnalyticsRoute
+  '/app/architecture': typeof AppArchitectureRoute
   '/app/chat': typeof AppChatRoute
   '/app/evaluations': typeof AppEvaluationsRoute
   '/app/knowledge': typeof AppKnowledgeRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/signup': typeof SignupRoute
   '/sso-callback': typeof SsoCallbackRoute
   '/app/analytics': typeof AppAnalyticsRoute
+  '/app/architecture': typeof AppArchitectureRoute
   '/app/chat': typeof AppChatRoute
   '/app/evaluations': typeof AppEvaluationsRoute
   '/app/knowledge': typeof AppKnowledgeRoute
@@ -126,6 +134,7 @@ export interface FileRoutesById {
   '/signup': typeof SignupRoute
   '/sso-callback': typeof SsoCallbackRoute
   '/app/analytics': typeof AppAnalyticsRoute
+  '/app/architecture': typeof AppArchitectureRoute
   '/app/chat': typeof AppChatRoute
   '/app/evaluations': typeof AppEvaluationsRoute
   '/app/knowledge': typeof AppKnowledgeRoute
@@ -143,6 +152,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sso-callback'
     | '/app/analytics'
+    | '/app/architecture'
     | '/app/chat'
     | '/app/evaluations'
     | '/app/knowledge'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sso-callback'
     | '/app/analytics'
+    | '/app/architecture'
     | '/app/chat'
     | '/app/evaluations'
     | '/app/knowledge'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/sso-callback'
     | '/app/analytics'
+    | '/app/architecture'
     | '/app/chat'
     | '/app/evaluations'
     | '/app/knowledge'
@@ -240,6 +252,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAnalyticsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/architecture': {
+      id: '/app/architecture'
+      path: '/architecture'
+      fullPath: '/app/architecture'
+      preLoaderRoute: typeof AppArchitectureRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/chat': {
       id: '/app/chat'
       path: '/chat'
@@ -287,6 +306,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppArchitectureRoute: typeof AppArchitectureRoute
   AppChatRoute: typeof AppChatRoute
   AppEvaluationsRoute: typeof AppEvaluationsRoute
   AppKnowledgeRoute: typeof AppKnowledgeRoute
@@ -298,6 +318,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
+  AppArchitectureRoute: AppArchitectureRoute,
   AppChatRoute: AppChatRoute,
   AppEvaluationsRoute: AppEvaluationsRoute,
   AppKnowledgeRoute: AppKnowledgeRoute,

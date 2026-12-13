@@ -102,12 +102,9 @@ def filter_vector_results(
         searchable = f"{result.get('text', '')} {metadata.get('document_name', '')}"
         lexical = lexical_relevance(query_text, searchable)
         semantic = float(result.get("similarity_score", 0.0))
-        if lexical <= 0.0 and semantic < 0.65:
+        if lexical <= 0.0:
             continue
         filtered.append((semantic + min(0.1, lexical * 0.1), result))
-
-    if not filtered and results:
-        return results[:top_k]
 
     filtered.sort(key=lambda item: item[0], reverse=True)
     return [result for _, result in filtered[:top_k]]
@@ -120,9 +117,13 @@ def rank_rows(
     top_k: int,
 ) -> List[Dict[str, Any]]:
     ranked: list[tuple[float, Dict[str, Any]]] = []
+    query_terms = _tokens(query_text)
+    specific_query = bool(query_terms - BROAD_QUERY_TERMS)
     for row in rows:
         semantic = cosine_similarity(query_embedding, row.get("embedding") or [])
         lexical = lexical_relevance(query_text, str(row.get("text", "")))
+        if specific_query and lexical <= 0.0:
+            continue
         score = max(semantic, lexical) if semantic or lexical else 0.0
         if score <= 0.0:
             continue
@@ -138,3 +139,31 @@ def rank_rows(
         }
         for score, row in ranked[:top_k]
     ]
+
+
+def answer_relevance(query: str, answer_text: str) -> float:
+    """Measure specific query-term coverage in verified answer text."""
+    query_terms = _tokens(query) - BROAD_QUERY_TERMS
+    if not query_terms:
+        return 1.0 if answer_text.strip() else 0.0
+    answer_terms = _tokens(answer_text)
+    if not answer_terms:
+        return 0.0
+    return max(0.0, min(1.0, len(query_terms & answer_terms) / len(query_terms)))
+
+
+def is_grounded_short_answer(short_answer: str, claim_texts: Iterable[str]) -> bool:
+    """Verify a concise answer string is grounded in verified claim texts."""
+    candidate = short_answer.strip()
+    claims = [text.strip() for text in claim_texts if isinstance(text, str) and text.strip()]
+    if not candidate or not claims:
+        return False
+    joined = " ".join(claims)
+    if candidate.lower() in joined.lower():
+        return True
+    if candidate.lower() in {"yes", "no"}:
+        return True
+    candidate_terms = _tokens(candidate)
+    if not candidate_terms:
+        return False
+    return candidate_terms <= _tokens(joined)

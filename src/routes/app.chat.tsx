@@ -35,6 +35,7 @@ import {
   mapAgentExecutions,
   mapEvidenceSources,
   mapChatScores,
+  mapChatSourceScope,
   resolveChatDisplayState,
   type AgentExecutionView,
   type ChatScoreSignals,
@@ -407,7 +408,7 @@ function ChatPage() {
             agents: mapAgentExecutions(asst.agent_executions),
             consensusSummary:
               asst.consensus?.synthesis || "Decision loaded from the authenticated backend.",
-            scopeDocs: ["Scope not recorded"],
+            scopeDocs: mapChatSourceScope(asst.source_scope),
             timestamp:
               createdAt && Number.isFinite(createdAt.getTime())
                 ? createdAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })

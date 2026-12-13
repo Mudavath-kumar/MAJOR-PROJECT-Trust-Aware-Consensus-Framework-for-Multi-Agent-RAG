@@ -1,5 +1,12 @@
 # Research Benchmark Review Workflow Implementation Plan
 
+> **Historical implementation plan.** The review workflow is implemented in
+> the current application. Its open checkboxes are preserved from the original
+> planning record and are not a current task list. Inspect the running source
+> and tests before proposing further implementation. Current protocol:
+> one human decision plus automated consistency checks; semantic correctness
+> and independent reviewer agreement are not established by the audit.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Add an authenticated, persistent one-human-plus-automated review workflow for the corrected 200-record v4 research candidate, and allow only a complete verified export into paper evaluation.

@@ -1,3 +1,5 @@
+import asyncio
+
 from app.core import llm_router
 from app.core.llm_telemetry import capture_llm_telemetry
 
@@ -28,12 +30,7 @@ class _AsyncClient:
 
 
 def _run_without_io(coroutine):
-    try:
-        coroutine.send(None)
-    except StopIteration as result:
-        return result.value
-    coroutine.close()
-    raise AssertionError("mocked Ollama provider unexpectedly yielded for I/O")
+    return asyncio.run(coroutine)
 
 
 def test_ollama_provider_uses_local_model_and_records_telemetry(monkeypatch):

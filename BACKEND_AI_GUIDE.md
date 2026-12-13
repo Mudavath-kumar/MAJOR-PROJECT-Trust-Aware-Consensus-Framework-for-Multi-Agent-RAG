@@ -18,14 +18,15 @@ FastAPI AI service (Python)
   ├─ document extraction and chunking
   ├─ Gemini Embedding 2 vectors
   ├─ MongoDB Atlas Vector Search
-  ├─ Gemini or OpenRouter agent calls
+  ├─ configured LLM provider calls (Groq, Gemini, OpenRouter; optional Ollama fallback)
   ├─ optional Tavily verification
   └─ fail-closed consensus/evidence response
 ```
 
-The AI service does not use ChromaDB, Hugging Face BGE embeddings, Ollama, or a
-local answer fallback. Those names remain in the original PRD as alternative
-design ideas, but they are not dependencies of the current implementation.
+The current vector path uses MongoDB Atlas Vector Search and Gemini API
+embeddings. ChromaDB and Hugging Face BGE are not used by that path. Ollama is
+an optional generation fallback in automatic provider mode; paper benchmark
+runs pin Groq and must fail closed if the recorded provider or model differs.
 
 ## Local prerequisites
 
@@ -34,10 +35,12 @@ design ideas, but they are not dependencies of the current implementation.
 - Python 3.11+
 - MongoDB Atlas with an Atlas Vector Search index, or a compatible local MongoDB
 - Clerk credentials for browser authentication
-- Gemini and/or OpenRouter credentials
+- At least one configured generation provider: Groq, Gemini, or OpenRouter
+- Gemini credentials for document and query embeddings
+- Optional Ollama installation for local generation fallback
 - Backblaze B2 S3 credentials for document storage
 
-The frontend runs on `http://localhost:5174`, the backend on
+The Vite frontend defaults to `http://localhost:5173`, the backend on
 `http://localhost:3001`, and the AI service on `http://localhost:8000`.
 
 ## Configuration
@@ -112,16 +115,22 @@ local demo data.
    creates a MongoDB document with `chunking` status.
 3. The backend sends the file bytes over the authenticated internal channel to
    the AI service.
-4. The AI service extracts text, chunks it, computes Gemini embeddings, and
-   writes tenant-scoped chunks to MongoDB Atlas.
+4. The AI service extracts text, chunks it, computes 384-dimensional Gemini
+   embeddings, and writes tenant-scoped chunks to MongoDB Atlas.
 5. Only after ingestion succeeds does the backend mark the document `ready`.
-   Failed ingestion removes the B2 object and marks the document `failed`.
+   If ingestion fails after the document record is created, cleanup attempts to
+   remove its vectors and B2 object and marks the document `failed`; cleanup
+   failures are logged and recorded. A failure in the earlier B2/temp-file or
+   database setup steps can still leave an orphaned B2 object or temporary
+   directory because those steps are outside that rollback block.
 6. Chat verifies every selected document belongs to the authenticated user
    before the AI service receives the query.
 7. Retrieval applies both `user_id` and selected document filters.
-8. Agents produce researcher, fact-checker, critic, trust, and reasoner output.
-   Consensus returns evidence and measured scores only when the required data
-   exists; otherwise the response is failed or evidence-free.
+8. The researcher runs first, then the fact-checker and critic run in parallel.
+   A deterministic trust assessor and consensus engine process their results;
+   the `Reasoner` module is not called by the production `/rag/query` path.
+   Consensus returns evidence and operational scores only when the required
+   data exists; otherwise the response is failed or evidence-free.
 9. The backend persists the conversation and audit records, and the frontend
    renders only those server responses.
 
@@ -137,19 +146,23 @@ independent fact-checking agent.
 
 The research decision vocabulary is:
 
-- `answer`: evidence and verification satisfy the calibrated rule.
+- `answer`: evidence and verification satisfy the configured heuristic
+  threshold. The threshold is not established as statistically calibrated.
 - `partial`: only part of the requested answer is supported.
 - `abstain`: evidence is absent, contradictory, malformed, or below threshold.
 
 An abstention is fail-closed: it must not include an unsupported synthesized
 answer. External Tavily material remains separate from selected-document
-evidence.
+evidence. When external verification is enabled, the query is sent to Tavily;
+retrieved document passages are not sent to Tavily. The query, selected
+document context, and any returned web snippets are sent to the configured LLM
+for verification.
 
 `render.yaml` provisions the backend and AI services. Deploy the frontend on
 Vercel using `vercel.json`. Set these values in the platform secret manager:
 
 - `MONGODB_URI`
-- `GEMINI_API_KEY` and/or `OPENROUTER_API_KEY`
+- `GROQ_API_KEY`, `GEMINI_API_KEY`, and/or `OPENROUTER_API_KEY`
 - the same `AI_SERVICE_TOKEN` in both services
 - `SETTINGS_ENCRYPTION_KEY` in the backend
 - `B2_ENDPOINT`, `B2_REGION`, `B2_KEY_ID`, `B2_APPLICATION_KEY`, and

@@ -12,7 +12,7 @@ from .bootstrap import bootstrap_metrics_ci, paired_metrics_ci
 from .metrics import calculate_metrics
 
 
-REPORT_VERSION = "trustrag-report-v2"
+REPORT_VERSION = "trustrag-report-v3"
 BOOTSTRAP_SAMPLES = 2000
 BOOTSTRAP_SEED = 42
 BOOTSTRAP_CONFIDENCE = 0.95
@@ -21,6 +21,7 @@ BOOTSTRAP_CONFIDENCE = 0.95
 TABLE_II_METRICS = {
     "ExactMatch": "answer_exact_match",
     "TokenF1": "answer_token_f1",
+    "GoldAnswerContained": "answer_contains_gold",
     "Recall@K": "retrieval_recall_at_k",
     "CitationPrecision": "citation_precision",
     "CitationRecall": "citation_recall",
@@ -31,6 +32,7 @@ TABLE_II_METRICS = {
     "UnsafeAbstentionRecall": "abstention_coverage",
     "Coverage": "coverage",
     "SelectiveRisk": "selective_risk",
+    "SelectiveRiskContains": "selective_risk_contains",
     "DecisionScoreBrier": "brier_score",
     "DecisionScoreECE": "expected_calibration_error",
 }
@@ -40,6 +42,10 @@ TABLE_III_METRICS = {
     "LatencyP95Ms": "latency_ms.p95",
     "LLMCalls/Query": "llm_calls_per_query",
     "TypedVerificationRate": "verification_rate",
+    "ExternalSearchAttemptRate": "external_search.attempt_rate",
+    "ExternalSearchSuccessRate": "external_search.success_rate",
+    "ExternalSearchAttempts": "external_search.attempts",
+    "ExternalSearchSuccesses": "external_search.successes",
     "RetrievalCalls/Query": "retrieval_calls_per_query",
     "CostMeanUSD": "cost_usd.mean",
 }
@@ -56,11 +62,13 @@ CATEGORY_QUALITY_METRICS = {
     "answerable": (
         ("ExactMatch", "answer_exact_match", "answerable", "queries"),
         ("TokenF1", "answer_token_f1", "answerable", "queries"),
+        ("GoldAnswerContained", "answer_contains_gold", "answerable", "queries"),
         ("Recall@5", "retrieval_recall_at_k", "answerable", "queries"),
         ("CitationPrecision", "citation_precision", "answerable", "queries"),
         ("CitationRecall", "citation_recall", "answerable", "queries"),
         ("Coverage", "coverage", "sample_count", "queries"),
         ("SelectiveRisk", "selective_risk", "accepted_answerable", "accepted queries"),
+        ("SelectiveRiskContains", "selective_risk_contains", "accepted_answerable", "accepted queries"),
     ),
     "unanswerable": (
         ("AbstentionAccuracy", "abstention_coverage", "unsafe", "queries"),
@@ -490,12 +498,18 @@ def render_comparison_report(
             "Decision-score Brier/ECE compare an operational heuristic with answerability; the score is not a calibrated probability.",
             "A human-labelled hallucination rate is not reported because independent claim-level annotations are absent.",
             "CostMeanUSD is N/A because per-query token usage and provider pricing telemetry are absent.",
+            "ExternalSearchAttemptRate is attempted Tavily requests per query; ExternalSearchSuccessRate is successful requests per attempted Tavily call.",
             "Table intervals are per-system stratified bootstrap 95% confidence intervals; paired system-minus-baseline intervals are in paired_intervals.",
         ],
     }
     if not paper_eligible:
+        review_description = (
+            f"dataset review metadata records protocol {review_protocol} and "
+            f"{human_reviewer_count} human reviewer(s)"
+        )
         report["interpretation_notes"].append(
-            "These exploratory results use automated-only dataset review; human review is pending, so they are not paper-eligible findings."
+            "These results are exploratory and not paper-eligible; "
+            f"{review_description}. This report does not independently authenticate reviewer identity or semantic adjudication."
         )
     (output / "comparison.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"

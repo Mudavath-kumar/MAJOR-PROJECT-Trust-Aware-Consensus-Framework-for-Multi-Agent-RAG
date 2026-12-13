@@ -68,5 +68,5 @@
 
 - [x] Run AI-service focused pytest tests (10 passed), targeted ESLint, frontend typecheck, `git diff --check`, and frontend production build.
 - [ ] Review the staged diff and confirm no unrelated changes or secrets are included.
-- [ ] Commit and push the scoped fix to `origin/main`; do not trigger a production document re-ingestion.
+- [ ] Review and commit only the scoped fix after separate authorization. Do not push to `origin/main` or trigger a production document re-ingestion from this historical plan.
 - [ ] Verify the public health endpoints and the deployed UI markers; report that existing PDFs need re-ingestion for page citations.
