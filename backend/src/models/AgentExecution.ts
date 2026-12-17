@@ -22,7 +22,7 @@ const AgentExecutionSchema = new Schema<IAgentExecutionRecord>(
       required: true,
     },
     agent_role: { type: String, default: "Consensus Agent" },
-    model_used: { type: String, default: "gemini-3.8-flash" },
+    model_used: { type: String, default: "gemini-3.5-flash-lite" },
     claim_propositions: [{ type: String }],
     raw_output: { type: String, default: "" },
     confidence: { type: Number, default: 0 },

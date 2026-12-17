@@ -615,3 +615,96 @@ def test_benchmark_json_object_mode_replaces_groq_schema_format(monkeypatch):
     ) == '{"answer":"ok"}'
 
     assert payloads[0]["response_format"] == {"type": "json_object"}
+
+
+def test_auto_mode_skips_retired_groq_model_and_uses_active_fallback(monkeypatch):
+    llm_router._PROVIDER_COOLDOWN_UNTIL.clear()
+    models_called = []
+
+    class Response:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "fast answer"}}]}
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, _url, *, headers, json):
+            models_called.append(json["model"])
+            return Response()
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "LLM_STRICT_PROVIDER", False)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-auto-groq-key")
+    monkeypatch.setattr(settings, "GROQ_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(llm_router.httpx, "AsyncClient", Client)
+
+    result = _run_without_io(llm_router.call_llm("prompt"))
+
+    assert result == "fast answer"
+    assert models_called == ["llama-3.1-8b-instant"]
+
+
+def test_auto_mode_cooldown_skips_expired_groq_on_subsequent_calls(monkeypatch):
+    llm_router._PROVIDER_COOLDOWN_UNTIL.clear()
+    groq_calls = 0
+    openrouter_calls = 0
+
+    class Groq401:
+        status_code = 401
+        headers = {}
+
+    class OpenRouter200:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "openrouter ok"}}]}
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, url, *, headers, json):
+            nonlocal groq_calls, openrouter_calls
+            if "groq.com" in url:
+                groq_calls += 1
+                return Groq401()
+            openrouter_calls += 1
+            return OpenRouter200()
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "LLM_STRICT_PROVIDER", False)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "expired-key-123")
+    monkeypatch.setattr(settings, "GROQ_MODEL", "llama-3.1-8b-instant")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "valid-or-key")
+    monkeypatch.setattr(settings, "OPENROUTER_MODEL", "openrouter/free")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(llm_router.httpx, "AsyncClient", Client)
+
+    assert _run_without_io(llm_router.call_llm("first")) == "openrouter ok"
+    assert _run_without_io(llm_router.call_llm("second")) == "openrouter ok"
+    assert groq_calls == 1
+    assert openrouter_calls == 2
+    llm_router._PROVIDER_COOLDOWN_UNTIL.clear()

@@ -232,10 +232,14 @@ async def query_pipeline(req: QueryRequest):
         user_settings = req.settings or {}
         gemini_key = user_settings.get("gemini_api_key") or settings.GEMINI_API_KEY
         tavily_key = user_settings.get("tavily_api_key") or settings.TAVILY_API_KEY
-        raw_preferred = user_settings.get("preferred_model") or ""
-        # Accept any gemini-3.x model from settings; fall back to configured default
-        # for empty, non-gemini, or legacy gemini-2.x values.
-        if raw_preferred.startswith("gemini-3.") or raw_preferred.startswith("gemini-3.5") or raw_preferred.startswith("gemini-3.7"):
+        raw_preferred = str(user_settings.get("preferred_model") or "").strip()
+        # Accept known active Gemini Flash-Lite / preview models from settings;
+        # fall back to configured default for retired or legacy values.
+        if raw_preferred in {
+            "gemini-3.5-flash-lite",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-3-flash-preview",
+        }:
             preferred_model = raw_preferred
         else:
             preferred_model = settings.GEMINI_MODEL

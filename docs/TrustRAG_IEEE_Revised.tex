@@ -884,6 +884,96 @@ Full \TR{}
 \end{tabular}
 \end{table*}
 
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.92]
+  % Axes
+  \draw[->] (0,0) -- (7.6,0);
+  \draw[->] (0,0) -- (0,2.5) node[above,font=\scriptsize] {Error ($\downarrow$)};
+  \foreach \y/\lbl in {0.5/0.10, 1.0/0.20, 1.5/0.30, 2.0/0.40} {
+    \draw[gray!30,dashed] (0,\y) -- (7.4,\y);
+    \node[left,font=\tiny] at (0,\y) {\lbl};
+  }
+  % Bars: x-pos, Brier*5, ECE*5, label
+  % 1: Std RAG (0.325, 0.325)
+  \fill[blue!55] (0.35,0) rectangle (0.68,1.625);
+  \fill[orange!70] (0.72,0) rectangle (1.05,1.625);
+  \node[below,font=\tiny,align=center] at (0.70,-0.05) {Std\\RAG};
+  % 2: Reranked (0.325, 0.325)
+  \fill[blue!55] (1.55,0) rectangle (1.88,1.625);
+  \fill[orange!70] (1.92,0) rectangle (2.25,1.625);
+  \node[below,font=\tiny,align=center] at (1.90,-0.05) {Rerank\\RAG};
+  % 3: RAG+Ver (0.375, 0.375)
+  \fill[blue!55] (2.75,0) rectangle (3.08,1.875);
+  \fill[orange!70] (3.12,0) rectangle (3.45,1.875);
+  \node[below,font=\tiny,align=center] at (3.10,-0.05) {RAG+\\Ver.};
+  % 4: Fixed MA (0.350, 0.350)
+  \fill[blue!55] (3.95,0) rectangle (4.28,1.750);
+  \fill[orange!70] (4.32,0) rectangle (4.65,1.750);
+  \node[below,font=\tiny,align=center] at (4.30,-0.05) {Fixed\\MA};
+  % 5: TrustRAG no ext (0.306, 0.256)
+  \fill[blue!55] (5.15,0) rectangle (5.48,1.530);
+  \fill[orange!70] (5.52,0) rectangle (5.85,1.280);
+  \node[below,font=\tiny,align=center] at (5.50,-0.05) {TR\\(no ext.)};
+  % 6: Full TrustRAG (0.296, 0.254)
+  \fill[blue!55] (6.35,0) rectangle (6.68,1.480);
+  \fill[orange!70] (6.72,0) rectangle (7.05,1.270);
+  \node[below,font=\tiny,align=center] at (6.70,-0.05) {\textbf{Full}\\\textbf{TR}};
+  % Legend
+  \fill[blue!55] (4.3,2.25) rectangle (4.55,2.40);
+  \node[right,font=\tiny] at (4.58,2.325) {Brier};
+  \fill[orange!70] (5.6,2.25) rectangle (5.85,2.40);
+  \node[right,font=\tiny] at (5.88,2.325) {ECE};
+\end{tikzpicture}
+\caption{Score calibration across the six evaluated configurations ($N=40$, lower is better). Full \TR{} achieves the lowest Brier score ($0.296$) and ECE ($0.254$).}
+\label{fig:calibration_chart}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[scale=0.92]
+  % Axes (scale: 1 unit = 30s -> 63.5s = 2.12)
+  \draw[->] (0,0) -- (7.6,0);
+  \draw[->] (0,0) -- (0,2.5) node[above,font=\scriptsize] {Latency (s)};
+  \foreach \y/\lbl in {0.5/15, 1.0/30, 1.5/45, 2.0/60} {
+    \draw[gray!30,dashed] (0,\y) -- (7.4,\y);
+    \node[left,font=\tiny] at (0,\y) {\lbl};
+  }
+  % Bars: Mean (s)/30, p50 (s)/30
+  % 1: Std RAG (42.6s, 1.6s)
+  \fill[teal!60] (0.35,0) rectangle (0.68,1.421);
+  \fill[gray!65] (0.72,0) rectangle (1.05,0.055);
+  \node[below,font=\tiny,align=center] at (0.70,-0.05) {Std\\RAG};
+  % 2: Reranked (9.7s, 1.6s)
+  \fill[teal!60] (1.55,0) rectangle (1.88,0.323);
+  \fill[gray!65] (1.92,0) rectangle (2.25,0.055);
+  \node[below,font=\tiny,align=center] at (1.90,-0.05) {Rerank\\RAG};
+  % 3: RAG+Ver (35.5s, 47.3s)
+  \fill[teal!60] (2.75,0) rectangle (3.08,1.184);
+  \fill[gray!65] (3.12,0) rectangle (3.45,1.577);
+  \node[below,font=\tiny,align=center] at (3.10,-0.05) {RAG+\\Ver.};
+  % 4: Fixed MA (55.9s, 56.1s)
+  \fill[teal!60] (3.95,0) rectangle (4.28,1.863);
+  \fill[gray!65] (4.32,0) rectangle (4.65,1.869);
+  \node[below,font=\tiny,align=center] at (4.30,-0.05) {Fixed\\MA};
+  % 5: TrustRAG no ext (57.4s, 56.8s)
+  \fill[teal!60] (5.15,0) rectangle (5.48,1.913);
+  \fill[gray!65] (5.52,0) rectangle (5.85,1.892);
+  \node[below,font=\tiny,align=center] at (5.50,-0.05) {TR\\(no ext.)};
+  % 6: Full TrustRAG (63.5s, 58.9s)
+  \fill[teal!60] (6.35,0) rectangle (6.68,2.117);
+  \fill[gray!65] (6.72,0) rectangle (7.05,1.965);
+  \node[below,font=\tiny,align=center] at (6.70,-0.05) {\textbf{Full}\\\textbf{TR}};
+  % Legend
+  \fill[teal!60] (4.1,2.25) rectangle (4.35,2.40);
+  \node[right,font=\tiny] at (4.38,2.325) {Mean};
+  \fill[gray!65] (5.5,2.25) rectangle (5.75,2.40);
+  \node[right,font=\tiny] at (5.78,2.325) {Median (p50)};
+\end{tikzpicture}
+\caption{End-to-end latency across the six evaluated configurations ($N=40$, in seconds).}
+\label{fig:latency_chart}
+\end{figure}
+
 \subsection{RQ1: Safety, Abstention, and Injection Task Preservation}
 The baseline configurations (Standard RAG and Reranked RAG) accept all
 unsafe queries without abstaining ($\text{UAR} = 1.000$, $0/15$ abstentions).
@@ -928,13 +1018,13 @@ six configurations, Recall@5 remained $1.000$ and Citation Recall remained
 $0.980$, while Citation Precision ranged from $0.920$ (verified variants) to
 $0.953$--$0.980$ (single-pass baselines).
 
-Calibration improves under the full consensus gate: Brier score decreases
+Calibration improves under the full consensus gate (Fig.~\ref{fig:calibration_chart}): Brier score decreases
 from $0.325$ (baselines) and $0.350$--$0.375$ (ungated verification) to $0.306$
 (\TR{}, no external) and $0.296$ (Full \TR{}), while ECE improves from $0.325$
 (baselines) and $0.350$--$0.375$ (ungated verification) to $0.256$ and $0.254$.
 
 \subsection{RQ3: Operational Trade-offs}
-Across all $N=40$ queries, Reranked RAG is the fastest configuration at
+Across all $N=40$ queries (Fig.~\ref{fig:latency_chart}), Reranked RAG is the fastest configuration at
 $9,704.7$\,ms mean ($1,636.0$\,ms median; $1.150$ LLM calls/query; $6$ failed
 provider attempts before completion). Standard RAG exhibits a similar median
 ($1,644.0$\,ms) but a $42,638.3$\,ms mean (p95 $= 62,162.0$\,ms) due to
