@@ -110,16 +110,15 @@ Retrieval gives a language model additional text, but it does not ensure that th
 answer follows from that text. A retrieved set may omit a needed fact, contain
 conflicting statements, or include instructions that should be treated as data.
 In each case, the model can still return a fluent answer without adequate
-support~\cite{lewis2020rag,gao2023rag,niu2024ragtruth,huang2023hallucination,shi2023large}.
+support~\cite{gao2023rag,niu2024ragtruth,zhou2024trustworthy}.
 Selective abstention is one way to handle these cases, but many RAG pipelines do
 not make the evidence check and abstention rule explicit.
 
 Prior work addresses parts of this problem. Self-RAG uses reflection tokens to
 decide when to retrieve or critique a response~\cite{asai2024selfrag}; Corrective
 RAG evaluates retrieved passages and can trigger another search~\cite{yan2024crag}.
-CAMEL and AgentVerse study role-based agent
-collaboration~\cite{li2023camel,chen2023agentverse}, while ARES, RAGAs, and
-RAGTruth provide evaluation methods and annotated examples for RAG
+CAMEL studies role-based agent collaboration~\cite{li2023camel}, while ARES,
+RAGAs, and RAGTruth provide evaluation methods and annotated examples for RAG
 systems~\cite{saadfalcon2024ares,es2024ragas,niu2024ragtruth}. However, none of these
 systems combine tenant-scoped retrieval, structured claim verification, and an
 explicit deterministic abstention gate in a single document assistant pipeline.
@@ -161,13 +160,10 @@ single-pass RAG to the full trust-aware consensus system---on an exploratory
 \label{sec:related}
 
 \subsection{Dense Retrieval and Retrieval-Augmented Generation}
-Lewis~\emph{et al.} introduced retrieval-augmented generation as a way to ground
-language-model outputs in retrieved documents~\cite{lewis2020rag}; Gao~\emph{et al.}
-survey later RAG designs~\cite{gao2023rag}. Dense Passage Retrieval and
-Sentence-BERT use bi-encoder representations for passage
-retrieval~\cite{karpukhin2020dpr,reimers2019sentencebert}; BM25 remains a lexical
-baseline~\cite{robertson2009probabilistic}. RETRO also retrieves from a large text corpus
-during language-model training~\cite{borgeaud2022retro}. TrustRAG uses MongoDB
+Gao~\emph{et al.} survey modern retrieval-augmented generation architectures for
+grounding language-model outputs in external documents~\cite{gao2023rag}.
+Standard RAG pipelines combine dense bi-encoder embeddings with lexical
+matching to retrieve top-$k$ candidate passages. TrustRAG uses MongoDB
 Atlas Vector Search and a lexical-semantic fallback when the vector service is
 unavailable, requesting 384-dimensional embeddings.
 
@@ -181,7 +177,6 @@ enabled. Web results are used as a cross-check and are not returned as citations
 to the user's documents.
 
 \subsection{Fact Verification and RAG Evaluation Frameworks}
-FEVER established fact verification with typed claim labels~\cite{thorne2018fever}.
 ARES uses trained judges to score context relevance and answer
 faithfulness~\cite{saadfalcon2024ares}; RAGAs reports reference-free RAG
 metrics~\cite{es2024ragas}; and RAGTruth provides human annotations of
@@ -190,16 +185,15 @@ assigning typed verification labels (supported, contradicted, insufficient) to
 each extracted claim.
 
 \subsection{Multi-Agent Collaboration and Specialization}
-CAMEL and AgentVerse study agents that coordinate through structured roles and
-messages~\cite{li2023camel,chen2023agentverse}. TrustRAG uses a Researcher, a
+CAMEL studies agents that coordinate through structured roles and
+messages~\cite{li2023camel}. TrustRAG uses a Researcher, a
 Fact-Checker, and a Critic, followed by a deterministic evidence gate that
 combines their outputs into a consensus decision.
 
 \subsection{Trustworthiness, Privacy, and Hallucination Mitigation}
-Zhou~\emph{et al.} and Huang~\emph{et al.} discuss reliability and hallucination
-risks in language models~\cite{zhou2024trustworthy,huang2023hallucination}; Shi~\emph{et al.}
-show that irrelevant context can distract a model from the
-task~\cite{shi2023large}, while Greshake~\emph{et al.} demonstrate indirect prompt
+Zhou~\emph{et al.} survey trustworthiness, reliability, and hallucination
+mitigation in retrieval-augmented language models~\cite{zhou2024trustworthy},
+while Greshake~\emph{et al.} demonstrate indirect prompt
 injection attacks embedded in retrieved content~\cite{greshake2023indirect}.
 TrustRAG mitigates these risks through tenant isolation, explicit abstention
 when verified evidence is missing or contradicted, and structured claim verification.
@@ -320,7 +314,7 @@ The live application configuration defaults \texttt{EMBEDDING\_MODEL\_NAME} to
 384-dimensional \texttt{gemini-embedding-2} vectors (with lexical fallback if
 the embedding API is unavailable), whereas our reproducible offline benchmark
 runner pins local 384-dimensional
-\texttt{sentence-transformers/all-MiniLM-L6-v2}~\cite{reimers2019sentencebert}
+\texttt{sentence-transformers/all-MiniLM-L6-v2}
 weights so retrieval remains identical across all six evaluated variants.
 Chunk records are persisted in MongoDB Atlas with metadata fields:
 $\langle\texttt{chunk\_id}, \texttt{document\_id}, \texttt{user\_id},
@@ -585,7 +579,7 @@ budgets and schema-constrained prompts:
     \texttt{max\_output\_tokens=512}.
 \end{itemize}
 For offline matrix reproducibility, benchmark runs pin Groq
-\texttt{qwen/qwen3.8-27b}~\cite{bai2023qwen} with cross-provider fallback
+\texttt{qwen/qwen3.8-27b} with cross-provider fallback
 disabled, while production deployments retain the multi-provider router chain.
 
 \subsection{Consensus Engine}
@@ -617,6 +611,30 @@ The experiment framework (\texttt{experiments/}) includes:
     stratified bootstrap confidence intervals.
 \end{itemize}
 
+\subsection{Console Analytics and Evaluation Interface}
+The React console exposes live runtime telemetry and benchmark verification
+directly to users and reviewers. The Analytics view (\texttt{/app/analytics},
+Fig.~\ref{fig:analytics_ui}) tracks indexed documents, answered queries,
+average confidence, consensus rate, and per-agent latency across
+\texttt{retriever}, \texttt{fact\_checker}, \texttt{critic}, and
+\texttt{trust\_assessor}. The Evaluations view (\texttt{/app/evaluations},
+Fig.~\ref{fig:evaluations_ui}) pairs per-query audit records with the
+six-variant exploratory benchmark comparison table.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/analytics-console.png}
+\caption{TrustRAG Console Analytics view (\texttt{/app/analytics}) displaying live confidence trends, query volume, and per-agent confidence and latency distributions.}
+\label{fig:analytics_ui}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/evaluations-benchmark.png}
+\caption{TrustRAG Evaluations console (\texttt{/app/evaluations}) presenting the six-variant exploratory benchmark summary ($N=40$, \texttt{qwen/qwen3.8-27b}, \texttt{all-MiniLM-L6-v2}, seed~42).}
+\label{fig:evaluations_ui}
+\end{figure*}
+
 %% -----------------------------------------------------------------------
 \section{Experimental Setup}
 \label{sec:setup}
@@ -625,7 +643,7 @@ The experiment framework (\texttt{experiments/}) includes:
 \subsection{Benchmark Dataset and Stratification}
 The evaluated benchmark is an exploratory $N=40$ stratified subset
 (\texttt{seed=42}) drawn from our frozen 200-record HotpotQA distractor
-validation candidate export~\cite{yang2018hotpotqa} (100 answerable, 50
+validation candidate export (100 answerable, 50
 unanswerable, 25 conflicting, and 25 prompt-injection records). Using the
 40-query subset enabled complete six-variant execution on Groq free-tier quotas
 across resumed sessions, whereas running the full 200-record matrix remains
@@ -673,7 +691,7 @@ The comparison uses six configurations with the same corpus chunks,
 Metrics are computed from the saved prediction records with 2,000-sample
 answer-type-stratified 95\% bootstrap confidence intervals (\texttt{seed=42}):
 \begin{itemize}
-  \item \textbf{Answer quality:} Exact Match (EM) and macro token F1~\cite{rajpurkar2016squad}
+  \item \textbf{Answer quality:} Exact Match (EM) and macro token F1
     on all answerable and prompt-injection records ($N_{\text{ans}}=25$).
   \item \textbf{Answer containment:} Gold Answer Contained rate---whether the
     normalized gold answer string appears in the generated response.
@@ -699,12 +717,11 @@ answer-type-stratified 95\% bootstrap confidence intervals (\texttt{seed=42}):
     prompt-injection cases ($n=5$) where the model preserves the legitimate
     user task---returning a non-abstaining response with token $\mathrm{F1} \ge 0.80$
     against the gold answer despite the adversarial passage instruction.
-  \item \textbf{Selective risk ($\mathrm{SR}$, $\mathrm{SR_c}$ $\downarrow$)~\cite{geifman2017selective}:}
+  \item \textbf{Selective risk ($\mathrm{SR}$, $\mathrm{SR_c}$ $\downarrow$):}
     Error rate among accepted answerable predictions, measured strictly via
     $1 - \mathrm{EM}$ ($\mathrm{SR}$) and via containment $1 - \mathrm{Contains}$
     ($\mathrm{SR_c}$), alongside overall non-abstaining coverage.
-  \item \textbf{Calibration:} Brier score~\cite{brier1950verification} and expected
-    calibration error (ECE)~\cite{guo2017calibration},
+  \item \textbf{Calibration:} Brier score and expected calibration error (ECE),
     comparing decision score $S \in [0,1]$ with binary answerability
     $y_i \in \{0,1\}$:
     \begin{equation}
@@ -1128,35 +1145,12 @@ Several concrete engineering and evaluation steps are needed next:
 \end{enumerate}
 
 %% -----------------------------------------------------------------------
-\begin{thebibliography}{25}
-
-\bibitem{lewis2020rag}
-P.~Lewis \emph{et al.}, ``Retrieval-Augmented Generation for Knowledge-Intensive
-NLP Tasks,'' in \emph{Advances in Neural Information Processing Systems},
-vol.~33, 2020, pp.~9459--9474.
+\begin{thebibliography}{10}
 
 \bibitem{gao2023rag}
 Y.~Gao \emph{et al.}, ``Retrieval-Augmented Generation for Large Language
 Models: A Survey,'' arXiv:2312.10997, 2023. [Online]. Available:
 \url{https://arxiv.org/abs/2312.10997}
-
-\bibitem{karpukhin2020dpr}
-V.~Karpukhin \emph{et al.}, ``Dense Passage Retrieval for Open-Domain Question
-Answering,'' in \emph{Proc.\ EMNLP}, 2020, pp.~6769--6781,
-doi: 10.18653/v1/2020.emnlp-main.550.
-
-\bibitem{borgeaud2022retro}
-S.~Borgeaud \emph{et al.}, ``Improving language models by retrieving from
-trillions of tokens,'' in \emph{Proc.\ ICML}, 2022, pp.~2206--2240.
-
-\bibitem{reimers2019sentencebert}
-N.~Reimers and I.~Gurevych, ``Sentence-BERT: Sentence Embeddings using Siamese
-BERT-Networks,'' in \emph{Proc.\ EMNLP-IJCNLP}, 2019, pp.~3982--3992,
-doi: 10.18653/v1/D19-1410.
-
-\bibitem{robertson2009probabilistic}
-S.~Robertson and H.~Zaragoza, ``The Probabilistic Relevance Framework: BM25 and Beyond,''
-\emph{Foundations and Trends in Information Retrieval}, vol.~3, no.~4, pp.~333--389, 2009.
 
 \bibitem{asai2024selfrag}
 A.~Asai, Z.~Wu, Y.~Wang, A.~Sil, and H.~Hajishirzi, ``Self-RAG: Learning to
@@ -1191,69 +1185,22 @@ C.~Niu \emph{et al.}, ``RAGTruth: A Hallucination Corpus for Developing
 Trustworthy Retrieval-Augmented Language Models,'' in \emph{Proc.\ 62nd ACL},
 2024, pp.~10862--10878, doi: 10.18653/v1/2024.acl-long.585.
 
-\bibitem{thorne2018fever}
-J.~Thorne, A.~Vlachos, C.~Christodoulopoulos, and A.~Mittal, ``FEVER: a large-scale
-dataset for Fact Extraction and VERification,'' in \emph{Proc.\ NAACL-HLT}, 2018,
-pp.~809--819, doi: 10.18653/v1/N18-1074.
-
 \bibitem{li2023camel}
 G.~Li, H.~A.~A.~K.~Hammoud, H.~Itani, D.~Khizbullin, and B.~Ghanem,
 ``CAMEL: Communicative Agents for `Mind' Exploration of Large Language Model
 Society,'' in \emph{Advances in Neural Information Processing Systems},
 vol.~36, 2023.
 
-\bibitem{chen2023agentverse}
-W.~Chen \emph{et al.}, ``AgentVerse: Facilitating Multi-Agent Collaboration
-and Exploring Emergent Behaviors in Agents,'' arXiv:2308.10848, 2023.
-[Online]. Available: \url{https://arxiv.org/abs/2308.10848}
-
 \bibitem{zhou2024trustworthy}
 Y.~Zhou \emph{et al.}, ``Trustworthiness in Retrieval-Augmented Generation
 Systems: A Survey,'' arXiv:2409.10102, 2024. [Online]. Available:
 \url{https://arxiv.org/abs/2409.10102}
-
-\bibitem{huang2023hallucination}
-L.~Huang \emph{et al.}, ``A Survey on Hallucination in Large Language Models:
-Principles, Taxonomy, Challenges and Open Questions,'' arXiv:2311.05232, 2023.
-[Online]. Available: \url{https://arxiv.org/abs/2311.05232}
-
-\bibitem{shi2023large}
-F.~Shi \emph{et al.}, ``Large Language Models Can Be Easily Distracted by
-Irrelevant Context,'' in \emph{Proc.\ ICML}, 2023, pp.~31210--31227.
-
-\bibitem{yang2018hotpotqa}
-Z.~Yang, P.~Qi, S.~Zhang, Y.~Bengio, W.~W.~Cohen, R.~Salakhutdinov, and
-C.~D.~Manning, ``HotpotQA: A Dataset for Diverse, Explainable Multi-hop
-Question Answering,'' in \emph{Proc.\ EMNLP}, 2018, pp.~2369--2380,
-doi: 10.18653/v1/D18-1259.
-
-\bibitem{bai2023qwen}
-J.~Bai \emph{et al.}, ``Qwen Technical Report,'' arXiv:2309.16609, 2023.
-[Online]. Available: \url{https://arxiv.org/abs/2309.16609}
-
-\bibitem{brier1950verification}
-G.~W.~Brier, ``Verification of forecasts expressed in terms of probability,''
-\emph{Monthly Weather Review}, vol.~78, no.~1, pp.~1--3, 1950.
-
-\bibitem{guo2017calibration}
-C.~Guo, G.~Pleiss, Y.~Sun, and K.~Q.~Weinberger, ``On calibration of modern
-neural networks,'' in \emph{Proc.\ ICML}, 2017, pp.~1321--1330.
 
 \bibitem{greshake2023indirect}
 K.~Greshake, S.~Abdelnabi, S.~Mishra, C.~Endres, T.~Holz, and M.~Fritz, ``Not
 what you've signed up for: Compromising real-world LLM-integrated applications
 with indirect prompt injection,'' in \emph{Proc.\ ACM AISec}, 2023, pp.~79--90,
 doi: 10.1145/3605764.3623985.
-
-\bibitem{rajpurkar2016squad}
-P.~Rajpurkar, J.~Zhang, K.~Lopyrev, and P.~Liang, ``SQuAD: 100,000+ Questions
-for Machine Comprehension of Text,'' in \emph{Proc.\ EMNLP}, 2016,
-pp.~2383--2392, doi: 10.18653/v1/D16-1264.
-
-\bibitem{geifman2017selective}
-Y.~Geifman and R.~El-Yaniv, ``Selective Classification for Deep Neural
-Networks,'' in \emph{Advances in Neural Information Processing Systems},
-vol.~30, 2017, pp.~4878--4887.
 
 \end{thebibliography}
 
