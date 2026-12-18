@@ -616,30 +616,6 @@ The experiment framework (\texttt{experiments/}) includes:
     stratified bootstrap confidence intervals.
 \end{itemize}
 
-\subsection{Console Analytics and Evaluation Interface}
-The React console exposes live runtime telemetry and benchmark verification
-directly to users and reviewers. The Analytics view (\texttt{/app/analytics},
-Fig.~\ref{fig:analytics_ui}) tracks indexed documents, answered queries,
-average confidence, consensus rate, and per-agent latency across
-\texttt{retriever}, \texttt{fact\_checker}, \texttt{critic}, and
-\texttt{trust\_assessor}. The Evaluations view (\texttt{/app/evaluations},
-Fig.~\ref{fig:evaluations_ui}) pairs per-query audit records with the
-six-variant exploratory benchmark comparison table.
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.65\columnwidth]{figures/analytics-console.png}
-\caption{TrustRAG Console Analytics view (\texttt{/app/analytics}) displaying live confidence trends, query volume, and per-agent confidence and latency distributions.}
-\label{fig:analytics_ui}
-\end{figure}
-
-\begin{figure*}[t]
-\centering
-\includegraphics[width=0.80\textwidth]{figures/evaluations-benchmark.png}
-\caption{TrustRAG Evaluations console (\texttt{/app/evaluations}) presenting the six-variant exploratory benchmark summary ($N=40$, \texttt{qwen/qwen3.8-27b}, \texttt{all-MiniLM-L6-v2}, seed~42).}
-\label{fig:evaluations_ui}
-\end{figure*}
-
 %% -----------------------------------------------------------------------
 \section{Experimental Setup}
 \label{sec:setup}
