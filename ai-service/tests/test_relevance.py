@@ -67,3 +67,4 @@ def test_vector_results_keep_matching_evidence_and_broad_summaries():
 
     assert filter_vector_results(results, "What is the verification phrase?", top_k=5)[0]["chunk_id"] == "fixture"
     assert filter_vector_results(results, "Summarise the key findings", top_k=5) == results
+    assert filter_vector_results(results, "Explain what this document is about", top_k=5) == results

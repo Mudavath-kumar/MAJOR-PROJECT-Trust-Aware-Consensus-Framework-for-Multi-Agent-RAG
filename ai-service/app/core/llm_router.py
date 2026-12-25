@@ -441,7 +441,6 @@ async def call_llm(
                     break
                 if code == 404 or isinstance(error, asyncio.TimeoutError):
                     continue
-                _set_cooldown("gemini", key, 30.0)
                 break
         return None
 
@@ -517,8 +516,6 @@ async def call_llm(
             provider_failures.append("OpenRouter skipped: auto mode permits only an explicitly free model.")
             return None
         result = await _try_openrouter_model(or_model)
-        if result is None:
-            _set_cooldown("openrouter", settings.OPENROUTER_API_KEY, 45.0)
         return result
 
     def _groq_candidate_models() -> list[str]:
@@ -552,7 +549,14 @@ async def call_llm(
                         "max_tokens": max_output_tokens,
                     }
                     if response_format is not None:
-                        request_payload["response_format"] = response_format
+                        request_payload["response_format"] = (
+                            {"type": "json_object"}
+                            if (
+                                settings.LLM_GROQ_JSON_OBJECT_MODE
+                                or not groq_model.startswith("qwen/qwen3")
+                            )
+                            else response_format
+                        )
                     resp = await client.post(
                         "https://api.groq.com/openai/v1/chat/completions",
                         headers={
@@ -607,10 +611,7 @@ async def call_llm(
                 logger.warning("Groq free-tier fallback failed (model=%s): %s", groq_model, e)
                 if any(kw in err_summary for kw in ("Connect", "11001", "timed out", "Name or service")):
                     logger.warning("Network unreachable for Groq; stopping Groq fallback loop.")
-                    _set_cooldown("groq", settings.GROQ_API_KEY, 30.0)
                     break
-        if auto_mode:
-            _set_cooldown("groq", settings.GROQ_API_KEY, 30.0)
         return None
 
     # Explicit free-only mode must never fall through to Gemini or a paid

@@ -708,3 +708,93 @@ def test_auto_mode_cooldown_skips_expired_groq_on_subsequent_calls(monkeypatch):
     assert groq_calls == 1
     assert openrouter_calls == 2
     llm_router._PROVIDER_COOLDOWN_UNTIL.clear()
+
+
+def test_auto_mode_converts_json_schema_to_json_object_for_groq_llama(monkeypatch):
+    llm_router._PROVIDER_COOLDOWN_UNTIL.clear()
+    payloads = []
+
+    class Response:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": '{"claims":[]}'}}]}
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, _url, *, headers, json):
+            payloads.append(json)
+            return Response()
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "LLM_STRICT_PROVIDER", False)
+    monkeypatch.setattr(settings, "LLM_GROQ_JSON_OBJECT_MODE", False, raising=False)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr(settings, "GROQ_MODEL", "llama-3.1-8b-instant")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(llm_router.httpx, "AsyncClient", Client)
+
+    schema = {"type": "json_schema", "json_schema": {"name": "claims", "strict": True, "schema": {"type": "object"}}}
+    assert _run_without_io(llm_router.call_llm("prompt", response_format=schema)) == '{"claims":[]}'
+    assert payloads[0]["response_format"] == {"type": "json_object"}
+
+
+def test_transient_openrouter_failure_does_not_lock_out_followup_query(monkeypatch):
+    llm_router._PROVIDER_COOLDOWN_UNTIL.clear()
+    calls = 0
+
+    class Response503:
+        status_code = 503
+
+        def raise_for_status(self):
+            raise httpx.HTTPStatusError("rate", request=None, response=self)
+
+    class Response200:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "recovered"}}]}
+
+    class Client:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def post(self, _url, *, headers, json):
+            nonlocal calls
+            calls += 1
+            return Response503() if calls == 1 else Response200()
+
+    monkeypatch.setattr(settings, "LLM_PROVIDER", "auto")
+    monkeypatch.setattr(settings, "LLM_STRICT_PROVIDER", False)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    monkeypatch.setattr(settings, "OPENROUTER_API_KEY", "test-or-key")
+    monkeypatch.setattr(settings, "OPENROUTER_MODEL", "openrouter/free")
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    monkeypatch.setattr(llm_router.httpx, "AsyncClient", Client)
+
+    with pytest.raises(llm_router.LLMProvidersUnavailable):
+        _run_without_io(llm_router.call_llm("first"))
+
+    assert _run_without_io(llm_router.call_llm("second")) == "recovered"
+    assert calls == 2

@@ -35,18 +35,30 @@ STOP_WORDS = {
 }
 
 BROAD_QUERY_TERMS = {
+    "about",
     "all",
+    "content",
+    "contents",
+    "describe",
+    "detail",
+    "details",
     "document",
     "documents",
     "everything",
+    "explain",
     "findings",
+    "give",
     "important",
     "key",
     "main",
+    "outline",
     "overview",
     "summarise",
     "summarize",
     "summary",
+    "tell",
+    "topic",
+    "topics",
 }
 
 
