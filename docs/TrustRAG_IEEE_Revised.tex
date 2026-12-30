@@ -599,9 +599,11 @@ from Eq.~(\ref{eq:decision_func}) with strict Guard~G1 enforcement: whenever
   \item \textbf{Prose fallback on non-abstaining passes:} If
     \texttt{decision.status != "abstain"} yet formatted verified claim texts are
     empty, synthesis falls back to cleaned Researcher output (stripping raw JSON
-    wrappers) or extracted claim propositions. Notably, \texttt{answer\_relevance}
-    in the evaluation matrix is currently unset (\texttt{None}), meaning claim
-    verification checks passage grounding rather than question-intent alignment.
+    wrappers) or extracted claim propositions. During the exploratory $N=40$
+    benchmark run, \texttt{answer\_relevance} in the evaluation matrix was unset
+    (\texttt{None}), meaning verification checked passage grounding rather than
+    question-intent alignment (subsequently wired via \texttt{answer\_relevance}
+    in the updated pipeline).
 \end{itemize}
 
 \subsection{Benchmark Infrastructure}
