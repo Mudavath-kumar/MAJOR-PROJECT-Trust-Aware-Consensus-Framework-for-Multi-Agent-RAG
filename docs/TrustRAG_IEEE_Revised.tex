@@ -1096,13 +1096,14 @@ Several concrete engineering and evaluation steps are needed next:
     200-query benchmark ($100$ answerable, $50$ unanswerable, $25$ conflicting,
     $25$ prompt-injection) with complete token/USD cost accounting and two
     independent human reviewers.
-  \item \textbf{Concise final answer synthesis:} Add a short-answer synthesis
-    step conditioned strictly on verified claims so trust-gated variants match
-    single-pass EM, token F1, and strict injection-task preservation.
-  \item \textbf{Query-relevance and contradiction detection:} Populate
-    \texttt{answer\_relevance} inside the consensus evaluation matrix and add
-    pairwise claim-vs-passage contradiction checks so unanswerable off-topic
-    facts and conflicting passages trigger Guard~G1 reliably.
+  \item \textbf{Evaluate concise synthesis at scale:} Re-run the full benchmark
+    with the updated verified \texttt{short\_answer} synthesis path so
+    trust-gated variants can be measured on EM, token F1, and strict
+    injection-task preservation without claim-concatenation artifacts.
+  \item \textbf{Evaluate query-relevance and contradiction gating:} Measure the
+    impact of the newly wired \texttt{answer\_relevance} off-topic gate and
+    stricter contradiction prompts on unanswerable and conflicting query
+    abstention rates.
   \item \textbf{Adaptive threshold and trigger calibration:} Tune $\tau$ and the
     external-search trigger ($r < 0.75$) on a held-out split so Tavily is
     invoked selectively rather than on $40/40$ queries.
