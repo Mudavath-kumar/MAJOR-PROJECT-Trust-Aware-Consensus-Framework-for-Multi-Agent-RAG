@@ -10,7 +10,9 @@
 \usepackage{url}
 \usepackage{array}
 \usepackage{makecell}
+\usepackage{enumitem}
 \usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=*}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.symbols,fit,calc}
@@ -30,10 +32,12 @@
 
 \newcommand{\TR}{TrustRAG}
 
-\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
-\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
-\setlength{\intextsep}{7pt plus 2pt minus 2pt}
-\setlength{\abovecaptionskip}{3pt}
+\setlength{\textfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\dbltextfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\setlength{\abovecaptionskip}{2pt}
+\setlength{\abovedisplayskip}{4pt}
+\setlength{\belowdisplayskip}{4pt}
 
 \makeatletter
 \newcommand{\linebreakand}{%
@@ -354,7 +358,7 @@ similarity scores:
 
 \begin{figure*}[t]
 \centering
-\begin{tikzpicture}[node distance=4mm and 4mm,scale=.72,transform shape]
+\begin{tikzpicture}[node distance=4mm and 4mm,scale=.64,transform shape]
   \node[tbox] (client) {User Browser\\React / TanStack\\Clerk session};
   \node[tbox,right=of client] (api) {Express API\\JWT/JWKS auth\\owner + scope};
   \node[tbox,right=of api] (ai) {FastAPI AI\\internal token\\rate-limited};
@@ -418,7 +422,7 @@ claims, after which the Fact-Checker and Critic run concurrently
 
 \begin{figure*}[t]
 \centering
-\begin{tikzpicture}[scale=.66,transform shape]
+\begin{tikzpicture}[scale=.57,transform shape]
   \node[tbox,text width=36mm] (auth)      at (0,0)      {Authenticated request\\conversation ownership checked};
   \node[tbox,text width=36mm] (scope)     at (0,-1.2)   {Intersect requested IDs\\with user's ready documents};
   \node[tbox,text width=36mm] (retrieval) at (0,-2.4)   {Query embedding + tenant-scoped Atlas retrieval};
@@ -512,7 +516,7 @@ The complete decision flow and guard branching logic is illustrated in Fig.~\ref
 
 \begin{figure*}[t]
 \centering
-\begin{tikzpicture}[node distance=5mm and 5mm,scale=.74,transform shape]
+\begin{tikzpicture}[node distance=5mm and 5mm,scale=.65,transform shape]
   \node[tbox] (r) {Retrieval quality\\$r$};
   \node[tbox,right=of r] (s) {Verified claim\\support $s$};
   \node[tbox,right=of s] (c) {Retrieved-ID\\coverage $c$};
@@ -888,7 +892,7 @@ Full \TR{}
 \centering
 \begin{minipage}[t]{0.48\textwidth}
 \centering
-\begin{tikzpicture}[scale=0.82]
+\begin{tikzpicture}[scale=0.76]
   % Axes
   \draw[->] (0,0) -- (7.6,0);
   \draw[->] (0,0) -- (0,2.5) node[above,font=\scriptsize] {Error ($\downarrow$)};
@@ -924,7 +928,7 @@ Full \TR{}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.48\textwidth}
 \centering
-\begin{tikzpicture}[scale=0.82]
+\begin{tikzpicture}[scale=0.76]
   % Axes (scale: 1 unit = 30s -> 63.5s = 2.12)
   \draw[->] (0,0) -- (7.6,0);
   \draw[->] (0,0) -- (0,2.5) node[above,font=\scriptsize] {Latency (s)};
