@@ -77,6 +77,7 @@ sriramkatkam8@gmail.com}
 Hyderabad, Telangana, India\\
 kavyasaikothapally@gmail.com}}
 
+\IEEEaftertitletext{\vspace{-1.0\baselineskip}}
 \maketitle
 
 %% -----------------------------------------------------------------------
@@ -248,14 +249,14 @@ the goal is to produce a \emph{trust-aware} response $\mathcal{D}(q) \in
 The proposed TrustRAG methodology augments standard RAG with explicit
 verification stages and a deterministic decision rule:
 
-\subsection{Stage 1: Tenant-Scoped Retrieval}
+\textbf{Stage 1 (Tenant-Scoped Retrieval):}
 The system embeds query $q$ and retrieves the top-$k$ passages from a
 tenant-scoped vector index (MongoDB Atlas Vector Search in production, or a
 pinned local index in offline evaluation). An optional reranking stage expands
 the initial candidate pool to $K_{\text{pool}} = 20$ chunks and applies hybrid
 lexical-semantic scoring to select the final top-$k = 5$.
 
-\subsection{Stage 2: Multi-Agent Verification Pipeline}
+\textbf{Stage 2 (Multi-Agent Verification Pipeline):}
 If retrieval returns passages ($R_q \neq \varnothing$), three LLM agents and one
 deterministic assessor inspect the context:
 \begin{itemize}
@@ -277,7 +278,7 @@ concurrently (\texttt{asyncio.gather}) after the Researcher completes under a
 concurrency semaphore; in the reproducible benchmark runner, agents run
 sequentially to guarantee deterministic accounting of per-stage calls.
 
-\subsection{Stage 3: Trust-Aware Consensus Gate and Bounded Retry}
+\textbf{Stage 3 (Trust-Aware Consensus Gate and Bounded Retry):}
 The consensus engine computes a composite trust score $S$ from four normalized
 signals and evaluates guards G1--G5 to emit \texttt{answer}, \texttt{partial},
 or \texttt{abstain}. When external verification is enabled and the initial
@@ -285,7 +286,7 @@ consensus status is not \texttt{reached}, the pipeline executes one bounded
 external Fact-Checker re-verification and re-consensus pass over the same
 retrieved chunks.
 
-\subsection{Stage 4: Response Synthesis}
+\textbf{Stage 4 (Response Synthesis):}
 When the decision permits answering (\texttt{answer} or \texttt{partial}), the
 consensus engine synthesizes the verified supported claim texts (falling back to
 cleaned Researcher prose or propositions only if the decision passes without
