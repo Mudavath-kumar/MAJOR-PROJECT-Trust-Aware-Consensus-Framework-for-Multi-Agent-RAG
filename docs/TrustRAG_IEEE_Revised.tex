@@ -618,31 +618,6 @@ The experiment framework (\texttt{experiments/}) includes:
     stratified bootstrap confidence intervals.
 \end{itemize}
 
-\subsection{Console Analytics and Evaluation Interface}
-The React console surfaces live runtime telemetry (\texttt{/app/analytics},
-Fig.~\ref{fig:analytics_ui})---including indexed documents, query volume,
-average confidence, consensus rate, and per-agent latency---alongside the
-six-variant exploratory benchmark summary (\texttt{/app/evaluations},
-Fig.~\ref{fig:evaluations_ui}).
-
-\begin{figure*}[t]
-\centering
-\begin{minipage}[t]{0.44\textwidth}
-  \centering
-  \setlength{\fboxsep}{1pt}%
-  \fbox{\includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{figures/analytics-console.png}}
-  \caption{Console Analytics (\texttt{/app/analytics}): live confidence trends and per-agent latency.}
-  \label{fig:analytics_ui}
-\end{minipage}\hspace{0.03\textwidth}%
-\begin{minipage}[t]{0.52\textwidth}
-  \centering
-  \setlength{\fboxsep}{1pt}%
-  \fbox{\includegraphics[width=0.96\linewidth,height=3.8cm,keepaspectratio]{figures/evaluations-benchmark.png}}
-  \caption{Evaluations Console (\texttt{/app/evaluations}): six-variant exploratory benchmark ($N=40$, seed~42).}
-  \label{fig:evaluations_ui}
-\end{minipage}
-\end{figure*}
-
 %% -----------------------------------------------------------------------
 \section{Experimental Setup}
 \label{sec:setup}
