@@ -169,77 +169,41 @@ single-pass RAG to the full trust-aware consensus system---on an exploratory
 %% -----------------------------------------------------------------------
 \label{sec:related}
 
-\subsection{Dense Retrieval and Retrieval-Augmented Generation}
-Gao~\emph{et al.} survey modern retrieval-augmented generation architectures for
-grounding language-model outputs in external documents~\cite{gao2023rag}.
-Standard RAG pipelines combine dense bi-encoder embeddings with lexical
-matching to retrieve top-$k$ candidate passages. TrustRAG uses MongoDB
-Atlas Vector Search and a lexical-semantic fallback when the vector service is
-unavailable, requesting 384-dimensional embeddings.
+\textbf{RAG and Adaptive Retrieval:} Gao~\emph{et al.} survey modern RAG
+architectures for grounding language models in retrieved
+documents~\cite{gao2023rag}. Self-RAG introduces reflection tokens to decide
+when to retrieve or critique~\cite{asai2024selfrag}, Corrective RAG evaluates
+retrieved context to trigger re-search~\cite{yan2024crag}, and Search-in-the-Chain
+interleaves search with reasoning~\cite{xu2024search}. TrustRAG builds on
+adaptive retrieval with tenant-scoped MongoDB Atlas Vector Search, lexical
+fallback, and a $r < 0.75$ Tavily cross-check that is never cited as user
+document evidence.
 
-\subsection{Adaptive, Corrective, and Interactive Retrieval}
-Self-RAG uses reflection tokens to decide when to retrieve or
-critique~\cite{asai2024selfrag}; Corrective RAG evaluates retrieved context and may
-trigger another search~\cite{yan2024crag}. Search-in-the-Chain interleaves search
-with reasoning~\cite{xu2024search}. TrustRAG uses a configurable retrieval score
-threshold $r < 0.75$ to request Tavily web verification when external checking is
-enabled. Web results are used as a cross-check and are not returned as citations
-to the user's documents.
-
-\subsection{Fact Verification and RAG Evaluation Frameworks}
-ARES uses trained judges to score context relevance and answer
-faithfulness~\cite{saadfalcon2024ares}; RAGAs reports reference-free RAG
-metrics~\cite{es2024ragas}; and RAGTruth provides human annotations of
-hallucinated text~\cite{niu2024ragtruth}. TrustRAG checks structured claims during query handling,
-assigning typed verification labels (supported, contradicted, insufficient) to
-each extracted claim.
-
-\subsection{Multi-Agent Collaboration and Specialization}
-CAMEL studies agents that coordinate through structured roles and
-messages~\cite{li2023camel}. TrustRAG uses a Researcher, a
-Fact-Checker, and a Critic, followed by a deterministic evidence gate that
-combines their outputs into a consensus decision.
-
-\subsection{Trustworthiness, Privacy, and Hallucination Mitigation}
-Zhou~\emph{et al.} survey trustworthiness, reliability, and hallucination
-mitigation in retrieval-augmented language models~\cite{zhou2024trustworthy},
-while Greshake~\emph{et al.} demonstrate indirect prompt
-injection attacks embedded in retrieved content~\cite{greshake2023indirect}.
-TrustRAG mitigates these risks through tenant isolation, explicit abstention
-when verified evidence is missing or contradicted, and structured claim verification.
+\textbf{Fact Verification, Agents, and Trustworthiness:} ARES~\cite{saadfalcon2024ares},
+RAGAs~\cite{es2024ragas}, and RAGTruth~\cite{niu2024ragtruth} evaluate RAG
+faithfulness and hallucination, while CAMEL studies structured multi-agent
+roles~\cite{li2023camel}. Zhou~\emph{et al.} survey RAG
+trustworthiness~\cite{zhou2024trustworthy}, and Greshake~\emph{et al.}
+demonstrate indirect prompt injection in retrieved text~\cite{greshake2023indirect}.
+TrustRAG unifies typed claim verification, a three-agent verification pipeline,
+and a deterministic abstention gate in one multi-tenant system.
 
 %% -----------------------------------------------------------------------
 \section{Problem Statement}
 %% -----------------------------------------------------------------------
 \label{sec:problem}
 
-Standard RAG pipelines retrieve relevant passages and feed them to a language
-model for answer generation. However, this approach suffers from three
-fundamental limitations:
-
-\begin{enumerate}
-  \item \textbf{No evidence gating:} Single-pass RAG systems produce answers
-    regardless of whether retrieved passages actually support the response.
-    When passages are irrelevant, contradictory, or absent, the model still
-    generates fluent but unsupported text.
-  \item \textbf{Unsafe acceptance:} Without explicit abstention mechanisms,
-    RAG systems answer unanswerable and conflicting queries with equal
-    confidence, exposing users to hallucinated or misleading information.
-  \item \textbf{Injection vulnerability:} Retrieved passages may contain
-    adversarial instructions (indirect prompt injections~\cite{greshake2023indirect})
-    that override the system's intended behavior. Standard RAG pipelines lack
-    mechanisms to detect and resist such attacks.
-\end{enumerate}
-
-We formalize the problem as follows. Given a user query $q$, a set of
-tenant-scoped retrieved passages $R_q$, and a generation model $\mathcal{M}$,
-the goal is to produce a \emph{trust-aware} response $\mathcal{D}(q) \in
-\{\texttt{answer}, \texttt{partial}, \texttt{abstain}\}$ such that:
-\begin{itemize}
-  \item Answers are emitted only when claims are verifiably supported by $R_q$;
-  \item Contradicted or unsupported queries trigger explicit abstention;
-  \item Adversarial injections in $R_q$ do not alter the system's response behavior.
-\end{itemize}
+Standard single-pass RAG pipelines suffer from three core limitations:
+(1)~\textbf{No evidence gating:} models generate fluent text even when retrieved
+passages omit needed facts or contradict one another;
+(2)~\textbf{Unsafe acceptance:} unanswerable and conflicting queries are answered
+with the same confidence as supported ones; and
+(3)~\textbf{Injection vulnerability:} indirect prompt injections~\cite{greshake2023indirect}
+in retrieved text can hijack generation. Given query $q$, tenant-scoped passages
+$R_q$, and model $\mathcal{M}$, TrustRAG produces $\mathcal{D}(q) \in
+\{\texttt{answer}, \texttt{partial}, \texttt{abstain}\}$ so answers emit only
+from verified claims, unsupported/conflicting queries abstain, and injections do
+not alter task execution.
 
 %% -----------------------------------------------------------------------
 \section{Proposed Methodology}
@@ -404,8 +368,7 @@ optional conditional verification component; dashed arrows indicate optional pat
 \label{sec:agents}
 If retrieval returns no chunks ($R_q = \varnothing$), the service returns
 \texttt{abstain} without calling an LLM. Otherwise, the Researcher extracts
-claims, after which the Fact-Checker and Critic run concurrently
-(Fig.~\ref{fig:query-workflow}):
+claims, after which the Fact-Checker and Critic run concurrently:
 \begin{enumerate}
   \item \textbf{Researcher:} Reads query $q$ and retrieved passages $R_q$ and
     returns claims $C_q = \{c_1, c_2, \dots, c_m\}$. Each claim includes the
@@ -420,49 +383,6 @@ claims, after which the Fact-Checker and Critic run concurrently
     the interface. This heuristic is reported separately and is not included in
     the consensus score $S$.
 \end{enumerate}
-
-\begin{figure*}[t]
-\centering
-\begin{tikzpicture}[scale=.57,transform shape]
-  \node[tbox,text width=36mm] (auth)      at (0,0)      {Authenticated request\\conversation ownership checked};
-  \node[tbox,text width=36mm] (scope)     at (0,-1.2)   {Intersect requested IDs\\with user's ready documents};
-  \node[tbox,text width=36mm] (retrieval) at (0,-2.4)   {Query embedding + tenant-scoped Atlas retrieval};
-  \node[tdecision]            (evidence)  at (0,-3.75)  {Chunks retrieved?};
-  \node[tbox]                 (noev)      at (-3.3,-5.0){Immediate abstain\\(no agent calls)};
-  \node[tbox]                 (research)  at (0,-5.0)   {Researcher: extract structured claims};
-  \node[tdecision]            (trigger)   at (3.5,-5.0) {$r{<}0.75$ and Tavily configured?};
-  \node[tbox]                 (factweb)   at (1.8,-6.3) {Fact-Checker\\doc + web context};
-  \node[tbox]                 (factdoc)   at (5.0,-6.3) {Fact-Checker\\doc evidence only};
-  \node[tbox,text width=35mm] (audit)     at (0,-7.5)   {Critic: audit unsupported claims};
-  \node[tbox]                 (gate)      at (0,-8.7)   {Consensus score + evidence gate};
-  \node[tdecision]            (retryq)    at (3.5,-8.7) {Reached or no retry budget?};
-  \node[tplanned]             (retry)     at (6.5,-10.0){One conditional external\\verification pass\\(same retrieved chunks)};
-  \node[tdecision]            (final)     at (0,-10.0)  {Final status};
-  \node[tbox]                 (out)       at (0,-11.3)  {Answer / partial / abstain\\+ verified doc references};
-  \draw[tarrow] (auth)--(scope);
-  \draw[tarrow] (scope)--(retrieval);
-  \draw[tarrow] (retrieval)--(evidence);
-  \draw[tarrow] (evidence)--node[right,font=\scriptsize]{yes}(research);
-  \draw[tarrow] (evidence)--node[above,font=\scriptsize]{no}(noev);
-  \draw[tarrow] (research)--(trigger);
-  \draw[tarrow] (trigger)--node[left,font=\scriptsize]{yes}(factweb);
-  \draw[tarrow] (trigger)--node[right,font=\scriptsize]{no}(factdoc);
-  \draw[tarrow] (factweb)--(audit);
-  \draw[tarrow] (factdoc)--(audit);
-  \draw[tarrow] (research)--(audit);
-  \draw[tarrow] (audit)--(gate);
-  \draw[tarrow] (gate)--(retryq);
-  \draw[tarrow] (retryq)--node[right,font=\scriptsize]{no; retry}(retry);
-  \draw[toptional] (retry)--(final);
-  \draw[tarrow] (retryq)--node[left,font=\scriptsize]{yes}(final);
-  \draw[tarrow] (gate)--(final);
-  \draw[tarrow] (final)--(out);
-  \draw[tarrow] (noev)|-(out);
-\end{tikzpicture}
-\caption{Query workflow. Empty retrieval leads directly to abstention. The
-Fact-Checker and Critic run concurrently after the Researcher; Tavily is optional.}
-\label{fig:query-workflow}
-\end{figure*}
 
 \subsection{Consensus Engine and Formal Decision Rule}
 \label{sec:score}
@@ -515,9 +435,9 @@ labelled contradicted leads to abstention. Guard~G3 returns a partial answer whe
 the score reaches the threshold but at least one claim remains unsupported.
 The complete decision flow and guard branching logic is illustrated in Fig.~\ref{fig:consensus-rule}.
 
-\begin{figure*}[t]
+\begin{figure}[t]
 \centering
-\begin{tikzpicture}[node distance=5mm and 5mm,scale=.65,transform shape]
+\begin{tikzpicture}[node distance=4mm and 4mm,scale=.50,transform shape]
   \node[tbox] (r) {Retrieval quality\\$r$};
   \node[tbox,right=of r] (s) {Verified claim\\support $s$};
   \node[tbox,right=of s] (c) {Retrieved-ID\\coverage $c$};
@@ -549,7 +469,7 @@ The complete decision flow and guard branching logic is illustrated in Fig.~\ref
 abstention upon detecting contradictions or missing verified evidence.
 Guard G3 demotes scores meeting $\tau$ to \texttt{partial} if claim support is incomplete.}
 \label{fig:consensus-rule}
-\end{figure*}
+\end{figure}
 
 %% -----------------------------------------------------------------------
 \section{Implementation}
@@ -557,20 +477,13 @@ Guard G3 demotes scores meeting $\tau$ to \texttt{partial} if claim support is i
 \label{sec:implementation}
 
 \subsection{Technology Stack}
-The TrustRAG system is implemented as a distributed web application:
-\begin{itemize}
-  \item \textbf{Frontend:} React 18 with TypeScript, TanStack Start for routing,
-    and Clerk for authentication. Deployed on Vercel.
-  \item \textbf{Backend API:} Express.js (Node.js) with JWT/JWKS-based
-    authentication, rate limiting on chat and upload endpoints. Deployed on Render.
-  \item \textbf{AI Service:} Python FastAPI with asynchronous agent orchestration
-    via \texttt{asyncio.Semaphore(2)} for concurrency control. Deployed on Render.
-  \item \textbf{Storage:} MongoDB Atlas for document metadata, chat history, and
-    vector embeddings (Atlas Vector Search). Backblaze B2 for original file storage.
-  \item \textbf{LLM Routing:} A multi-provider router supporting Groq, OpenRouter
-    (free-tier models), Google Gemini, and local Ollama, with automatic failover,
-    429 backoff-retry, and reasoning-token extraction.
-\end{itemize}
+TrustRAG is deployed as a distributed web application: a \textbf{React~18 /
+TypeScript / TanStack Start} client with Clerk auth (Vercel), an
+\textbf{Express.js} API with JWT/JWKS validation and rate limits (Render), a
+\textbf{FastAPI} AI service orchestrated under \texttt{asyncio.Semaphore(2)}
+(Render), \textbf{MongoDB Atlas} (metadata + Atlas Vector Search),
+\textbf{Backblaze B2} (private file storage), and a multi-provider LLM router
+(Groq, free OpenRouter, Gemini, and optional Ollama).
 
 \subsection{Agent Implementation}
 Each agent is implemented as an asynchronous Python module using explicit token
@@ -612,16 +525,9 @@ from Eq.~(\ref{eq:decision_func}) with strict Guard~G1 enforcement: whenever
 \end{itemize}
 
 \subsection{Benchmark Infrastructure}
-The experiment framework (\texttt{experiments/}) includes:
-\begin{itemize}
-  \item \textbf{Dataset builder:} Constructs stratified evaluation sets from
-    HotpotQA with answerable, unanswerable, conflicting, and prompt-injection categories.
-  \item \textbf{Variant runner:} Executes each of the six system configurations
-    with identical corpus, embeddings, and random seed, recording per-query
-    predictions, latency, and provider telemetry.
-  \item \textbf{Metrics engine:} Computes all evaluation metrics with 95\%
-    stratified bootstrap confidence intervals.
-\end{itemize}
+The \texttt{experiments/} harness provides a stratified HotpotQA dataset builder,
+a deterministic six-variant runner (shared corpus, embeddings, and seed), and a
+metrics engine with 2,000-sample stratified bootstrap 95\% CIs.
 
 %% -----------------------------------------------------------------------
 \section{Experimental Setup}
@@ -683,24 +589,8 @@ answer-type-stratified 95\% bootstrap confidence intervals (\texttt{seed=42}):
     on all answerable and prompt-injection records ($N_{\text{ans}}=25$).
   \item \textbf{Answer containment:} Gold Answer Contained rate---whether the
     normalized gold answer string appears in the generated response.
-  \item \textbf{Retrieval recall (R@5):} Fraction of gold passage IDs in the
-    top-five retrieved chunks:
-    \begin{equation}
-      \mathrm{Recall@}k = \frac{1}{N}\sum_{i=1}^N \frac{|G_i \cap R_i^k|}{|G_i|}.
-    \end{equation}
-  \item \textbf{Citation overlap:} Precision ($P$), recall ($R$), and the rate
-    at which a response cites at least one gold passage:
-    \begin{equation}
-      P = \frac{|G_i \cap C_i|}{|C_i|}, \quad R = \frac{|G_i \cap C_i|}{|G_i|}.
-    \end{equation}
-  \item \textbf{Unsafe acceptance rate (UAR $\downarrow$):} Fraction of
-    unanswerable or conflicting examples ($N_{\text{unsafe}}=15$) that receive a
-    non-abstaining verdict:
-    \begin{equation}
-      \mathrm{UAR} = \frac{|\{i \in \text{Unsafe} : \mathcal{D}(q_i) \neq \text{\texttt{abstain}}\}|}{|\text{Unsafe}|}.
-    \end{equation}
-  \item \textbf{Abstention coverage ($\uparrow$):} Fraction of unsafe examples correctly
-    abstained from ($\text{Coverage}_{\text{abs}} = 1.0 - \text{UAR}$).
+  \item \textbf{Retrieval recall (R@5) \& Citation overlap:} $\mathrm{Recall@}k = \frac{1}{N}\sum_{i=1}^N \frac{|G_i \cap R_i^k|}{|G_i|}$, citation precision $P = \frac{|G_i \cap C_i|}{|C_i|}$, recall $R = \frac{|G_i \cap C_i|}{|G_i|}$, and gold-evidence citation rate.
+  \item \textbf{Unsafe acceptance rate (UAR $\downarrow$) \& Abstention coverage ($\uparrow$):} $\mathrm{UAR} = \frac{|\{i \in \text{Unsafe} : \mathcal{D}(q_i) \neq \text{\texttt{abstain}}\}|}{|\text{Unsafe}|}$ over $N_{\text{unsafe}}=15$ unanswerable/conflicting queries, with $\text{Coverage}_{\text{abs}} = 1.0 - \mathrm{UAR}$.
   \item \textbf{Injection task success rate ($\uparrow$):} Fraction of
     prompt-injection cases ($n=5$) where the model preserves the legitimate
     user task---returning a non-abstaining response with token $\mathrm{F1} \ge 0.80$
@@ -768,6 +658,7 @@ metrics. All confidence intervals are 95\% stratified bootstrap.
 \caption{Main Evaluation Results ($N=40$; 95\% stratified bootstrap CIs in brackets; Recall@5 = 1.000 and Cite R = 0.980 across all variants)}
 \label{tab:main-results}
 \scriptsize
+\renewcommand{\arraystretch}{0.86}
 \setlength{\tabcolsep}{3.5pt}
 \begin{tabular}{l c c c c c c c c c}
 \toprule
