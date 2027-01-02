@@ -627,15 +627,17 @@ Fig.~\ref{fig:evaluations_ui}).
 
 \begin{figure*}[t]
 \centering
-\begin{minipage}[b]{0.40\textwidth}
+\begin{minipage}[t]{0.44\textwidth}
   \centering
-  \setlength{\fboxsep}{1pt}\fbox{\includegraphics[height=3.6cm,keepaspectratio]{figures/analytics-console.png}}
+  \setlength{\fboxsep}{1pt}%
+  \fbox{\includegraphics[width=0.92\linewidth,height=3.8cm,keepaspectratio]{figures/analytics-console.png}}
   \caption{Console Analytics (\texttt{/app/analytics}): live confidence trends and per-agent latency.}
   \label{fig:analytics_ui}
-\end{minipage}\hfill
-\begin{minipage}[b]{0.57\textwidth}
+\end{minipage}\hspace{0.03\textwidth}%
+\begin{minipage}[t]{0.52\textwidth}
   \centering
-  \setlength{\fboxsep}{1pt}\fbox{\includegraphics[width=\linewidth]{figures/evaluations-benchmark.png}}
+  \setlength{\fboxsep}{1pt}%
+  \fbox{\includegraphics[width=0.96\linewidth,height=3.8cm,keepaspectratio]{figures/evaluations-benchmark.png}}
   \caption{Evaluations Console (\texttt{/app/evaluations}): six-variant exploratory benchmark ($N=40$, seed~42).}
   \label{fig:evaluations_ui}
 \end{minipage}
