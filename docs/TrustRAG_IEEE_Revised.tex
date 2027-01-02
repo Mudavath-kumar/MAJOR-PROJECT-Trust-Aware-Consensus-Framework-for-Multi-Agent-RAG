@@ -11,8 +11,10 @@
 \usepackage{array}
 \usepackage{makecell}
 \usepackage{enumitem}
+\usepackage{microtype}
 \usepackage[hidelinks]{hyperref}
 \setlist{nosep,leftmargin=*}
+\linespread{0.95}
 \usepackage{xcolor}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.symbols,fit,calc}
@@ -623,6 +625,7 @@ Table~\ref{tab:config} summarizes the key configuration parameters governing the
 \centering
 \caption{Benchmark Configuration Parameters}
 \label{tab:config}
+\renewcommand{\arraystretch}{0.86}
 \begin{tabular}{>{\raggedright\arraybackslash}p{0.44\columnwidth}
                 >{\raggedright\arraybackslash}p{0.48\columnwidth}}
 \toprule
@@ -735,6 +738,7 @@ Full \TR{}
 \caption{Operational Metrics Across All Evaluated Queries ($N=40$; latency in ms, 95\% bootstrap CIs in brackets; Cost is N/A)}
 \label{tab:latency-results}
 \scriptsize
+\renewcommand{\arraystretch}{0.86}
 \setlength{\tabcolsep}{4.5pt}
 \begin{tabular}{l c c c c c}
 \toprule
@@ -991,22 +995,15 @@ Several concrete engineering and evaluation steps are needed next:
 \begin{enumerate}
   \item \textbf{Full 200-record multi-provider evaluation:} Execute the complete
     200-query benchmark ($100$ answerable, $50$ unanswerable, $25$ conflicting,
-    $25$ prompt-injection) with complete token/USD cost accounting and two
-    independent human reviewers.
-  \item \textbf{Evaluate concise synthesis at scale:} Re-run the full benchmark
-    with the updated verified \texttt{short\_answer} synthesis path so
-    trust-gated variants can be measured on EM, token F1, and strict
-    injection-task preservation without claim-concatenation artifacts.
-  \item \textbf{Evaluate query-relevance and contradiction gating:} Measure the
-    impact of the newly wired \texttt{answer\_relevance} off-topic gate and
-    stricter contradiction prompts on unanswerable and conflicting query
-    abstention rates.
-  \item \textbf{Adaptive threshold and trigger calibration:} Tune $\tau$ and the
-    external-search trigger ($r < 0.75$) on a held-out split so Tavily is
-    invoked selectively rather than on $40/40$ queries.
-  \item \textbf{Selective agent invocation:} Route high-confidence retrieval
-    queries through lightweight verification paths to reduce multi-agent
-    latency ($57$--$64$\,s) without sacrificing safety.
+    $25$ prompt-injection) with token/USD cost accounting and two independent
+    human reviewers.
+  \item \textbf{Evaluate updated synthesis and gating at scale:} Measure the
+    newly wired \texttt{short\_answer} synthesis, \texttt{answer\_relevance}
+    off-topic gate, and stricter contradiction prompts on EM, token F1, and
+    unsafe abstention recall.
+  \item \textbf{Adaptive gating and selective routing:} Tune $\tau$ and $r < 0.75$
+    on a held-out split so Tavily and multi-agent checks invoke selectively,
+    reducing $57$--$64$\,s latency without sacrificing safety.
   \item \textbf{Multi-modal ingestion:} Extend chunking and verification to
     tables, figures, and scanned documents.
 \end{enumerate}
