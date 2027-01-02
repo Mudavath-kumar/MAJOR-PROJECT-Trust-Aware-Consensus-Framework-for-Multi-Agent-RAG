@@ -618,6 +618,29 @@ The experiment framework (\texttt{experiments/}) includes:
     stratified bootstrap confidence intervals.
 \end{itemize}
 
+\subsection{Console Analytics and Evaluation Interface}
+The React console surfaces live runtime telemetry (\texttt{/app/analytics},
+Fig.~\ref{fig:analytics_ui})---including indexed documents, query volume,
+average confidence, consensus rate, and per-agent latency---alongside the
+six-variant exploratory benchmark summary (\texttt{/app/evaluations},
+Fig.~\ref{fig:evaluations_ui}).
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}[b]{0.40\textwidth}
+  \centering
+  \setlength{\fboxsep}{1pt}\fbox{\includegraphics[height=3.6cm,keepaspectratio]{figures/analytics-console.png}}
+  \caption{Console Analytics (\texttt{/app/analytics}): live confidence trends and per-agent latency.}
+  \label{fig:analytics_ui}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.57\textwidth}
+  \centering
+  \setlength{\fboxsep}{1pt}\fbox{\includegraphics[width=\linewidth]{figures/evaluations-benchmark.png}}
+  \caption{Evaluations Console (\texttt{/app/evaluations}): six-variant exploratory benchmark ($N=40$, seed~42).}
+  \label{fig:evaluations_ui}
+\end{minipage}
+\end{figure*}
+
 %% -----------------------------------------------------------------------
 \section{Experimental Setup}
 \label{sec:setup}
@@ -1061,6 +1084,7 @@ credentials from all persisted telemetry, and use synthetic prompt-injection
 passages over CC~BY-SA~4.0 HotpotQA data solely for defensive evaluation.
 
 %% -----------------------------------------------------------------------
+
 \section{Conclusion}
 \label{sec:conclusion}
 TrustRAG combines tenant-scoped retrieval, multi-agent claim verification,
@@ -1175,3 +1199,4 @@ doi: 10.1145/3605764.3623985.
 \end{thebibliography}
 
 \end{document}
+
